@@ -23,7 +23,7 @@
                 <x-checkout-datos-titular
                     action="{{ route('reservas.store') }}"
                     :user="$user"
-                    nota="El registro se procesará con estado inicial Pendiente y quedará almacenado en la base de datos de World Travel."
+                    nota="Al confirmar, tus datos quedarán registrados en la base de datos y pasarás directamente a la pasarela de pago."
                 >
                     <x-slot:hidden>
                         <input type="hidden" name="paquete_id" id="inputPaqueteId" value="{{ $paqueteSeleccionado->id ?? ($paquetes->first()->id ?? 1) }}">
@@ -109,6 +109,9 @@
                                         data-precio="{{ $pkg->precio }}"
                                         data-destino="{{ $pkg->destino }}"
                                         data-dias="{{ $pkg->duracion_dias }}"
+                                        data-hotel="{{ $pkg->incluye_hotel ? '1' : '0' }}"
+                                        data-vuelo="{{ $pkg->incluye_vuelo ? '1' : '0' }}"
+                                        data-tour="{{ $pkg->incluye_tour ? '1' : '0' }}"
                                         data-imagen="{{ $imgUrl }}"
                                         {{ ($paqueteSeleccionado->id ?? null) === $pkg->id ? 'selected' : '' }}>
                                     {{ $pkg->titulo }} · US$ {{ number_format($pkg->precio, 2) }}
@@ -132,6 +135,22 @@
                         </p>
                     </div>
 
+                    <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; font-size: 13px;">
+                        <strong style="display: block; color: #0f172a; margin-bottom: 8px;">¿Qué incluye este paquete?</strong>
+                        <div class="checkout-fila" style="padding: 4px 0;">
+                            <span>Alojamiento (Hotel)</span>
+                            <strong id="incHotel">{{ ($paqueteSeleccionado->incluye_hotel ?? false) ? 'Incluido' : 'No incluido' }}</strong>
+                        </div>
+                        <div class="checkout-fila" style="padding: 4px 0;">
+                            <span>Vuelo</span>
+                            <strong id="incVuelo">{{ ($paqueteSeleccionado->incluye_vuelo ?? false) ? 'Incluido' : 'No incluido' }}</strong>
+                        </div>
+                        <div class="checkout-fila" style="padding: 4px 0;">
+                            <span>Actividades / Tours</span>
+                            <strong id="incTour">{{ ($paqueteSeleccionado->incluye_tour ?? false) ? 'Incluidas' : 'No incluidas' }}</strong>
+                        </div>
+                    </div>
+
                     <div class="checkout-fila">
                         <span>Precio por persona</span>
                         <strong id="displayPrecioUnitario">US$ {{ number_format($paqueteSeleccionado->precio ?? 350, 2) }}</strong>
@@ -149,7 +168,8 @@
                         </div>
                     @else
                         <div style="margin: 8px 0; text-align: right;">
-                            <a href="{{ route('asientos.index', ['paquete_id' => $paqueteSeleccionado->id ?? 1, 'adultos' => $numPasajeros, 'fecha_viaje' => $fechaViaje]) }}"
+                            <a id="linkAsientosPaquete"
+                               href="{{ route('asientos.index', ['paquete_id' => $paqueteSeleccionado->id ?? 1, 'adultos' => $numPasajeros, 'fecha_viaje' => $fechaViaje]) }}"
                                class="checkout-enlace">
                                 Seleccionar asientos en el mapa &rarr;
                             </a>
@@ -167,7 +187,7 @@
                     </div>
 
                     <p class="checkout-aclaracion">
-                        El registro se procesará con estado inicial <strong>Pendiente</strong>. Podrás verificarlo de inmediato en tu panel.
+                        El registro se procesará con estado inicial <strong>Pendiente</strong> para que realices el pago de inmediato o desde tu panel.
                     </p>
                 </aside>
             </div>
@@ -189,6 +209,10 @@
             const paqueteTitulo = document.getElementById('paqueteTitulo');
             const paqueteUbicacion = document.getElementById('paqueteUbicacion');
             const imagenPaquete = document.getElementById('imagenPaquete');
+            const incHotel = document.getElementById('incHotel');
+            const incVuelo = document.getElementById('incVuelo');
+            const incTour = document.getElementById('incTour');
+            const linkAsientos = document.getElementById('linkAsientosPaquete');
 
             const formatMoney = (val) => 'US$ ' + Number(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
@@ -210,6 +234,15 @@
 
                 if (paqueteTitulo) paqueteTitulo.textContent = opt.textContent.split('·')[0].trim();
                 if (paqueteUbicacion) paqueteUbicacion.innerHTML = `Destino: <strong>${opt.dataset.destino || 'Varios'}</strong> (${opt.dataset.dias || 5} días)`;
+                if (incHotel) incHotel.textContent = opt.dataset.hotel === '1' ? 'Incluido' : 'No incluido';
+                if (incVuelo) incVuelo.textContent = opt.dataset.vuelo === '1' ? 'Incluido' : 'No incluido';
+                if (incTour) incTour.textContent = opt.dataset.tour === '1' ? 'Incluidas' : 'No incluidas';
+                if (linkAsientos) {
+                    const url = new URL(linkAsientos.href, window.location.origin);
+                    url.searchParams.set('paquete_id', opt.value);
+                    url.searchParams.set('adultos', pax);
+                    linkAsientos.href = url.pathname + url.search;
+                }
                 if (imagenPaquete && opt.dataset.imagen) {
                     imagenPaquete.src = opt.dataset.imagen;
                     imagenPaquete.alt = opt.textContent.split('·')[0].trim();

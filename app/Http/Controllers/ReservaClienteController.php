@@ -190,7 +190,7 @@ class ReservaClienteController extends Controller
         $noches = max(1, Carbon::parse($entrada)->diffInDays(Carbon::parse($salida)));
         $huespedes = (int) ($filtros['huespedes'] ?? 2);
 
-        $precioNocheUsd = $this->precioEnUsd((float) $alojamiento->precio, $alojamiento->moneda_simbolo);
+        $precioNocheUsd = (float) $alojamiento->precio;
         $totalEstimado = round($precioNocheUsd * $noches, 2);
         $user = Auth::user();
 
@@ -226,7 +226,7 @@ class ReservaClienteController extends Controller
 
         $alojamiento = Alojamiento::where('activo', true)->findOrFail($validated['alojamiento_id']);
         $noches = Carbon::parse($validated['fecha_entrada'])->diffInDays(Carbon::parse($validated['fecha_salida']));
-        $precioNocheUsd = $this->precioEnUsd((float) $alojamiento->precio, $alojamiento->moneda_simbolo);
+        $precioNocheUsd = (float) $alojamiento->precio;
         $total = round($precioNocheUsd * $noches, 2);
 
         $reserva = $this->registrarServicio([
@@ -236,7 +236,7 @@ class ReservaClienteController extends Controller
             'fecha_entrada' => $validated['fecha_entrada'],
             'fecha_salida' => $validated['fecha_salida'],
             'noches' => $noches,
-            'moneda' => $alojamiento->moneda_simbolo,
+            'moneda' => 'USD',
             'cotizacion' => $alojamiento->precio,
             'num_pasajeros' => $validated['num_pasajeros'],
             'total' => $total,
@@ -248,7 +248,7 @@ class ReservaClienteController extends Controller
                 'ubicacion' => $alojamiento->ubicacion,
                 'habitacion' => $alojamiento->habitacion,
                 'precio_noche' => $alojamiento->precio,
-                'moneda' => $alojamiento->moneda_simbolo,
+                'moneda' => 'USD',
                 'precio_noche_usd' => $precioNocheUsd,
                 'noches' => $noches,
                 'servicios' => $alojamiento->servicios ?? [],
@@ -584,14 +584,6 @@ class ReservaClienteController extends Controller
         }
 
         return null;
-    }
-
-    /**
-     * Convierte precios en soles al USD usado por el sistema para los totales.
-     */
-    private function precioEnUsd(float $precio, ?string $monedaSimbolo): float
-    {
-        return $monedaSimbolo === 'S/' ? round($precio / 3.51, 2) : $precio;
     }
 
     private function calcularTotalVuelo(

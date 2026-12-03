@@ -66,7 +66,7 @@
           <span class="hero__tag">Perú · Sudamérica</span>
           <h2>Machu Picchu te llama</h2>
           <p>Cusco, Valle Sagrado y tren incluido</p>
-          <div class="hero__row"><div class="hero__price">Desde<b>US$ 420</b><small style="display:block; font-size:12px; color:#cbd5e1; font-weight:500;">aprox. S/ 1,474.20</small></div><a class="hero__btn" href="{{ route('search', ['origin' => 'Lima', 'destination' => 'Cusco']) }}">Ver vuelo</a></div>
+          <div class="hero__row"><div class="hero__price">Desde<b>US$ 420</b></div><a class="hero__btn" href="{{ route('search', ['origin' => 'Lima', 'destination' => 'Cusco']) }}">Ver vuelo</a></div>
         </div>
       </div>
 
@@ -79,7 +79,7 @@
           <span class="hero__tag">México · Caribe</span>
           <h2>Cancún todo incluido</h2>
           <p>Playas de arena blanca y mar turquesa</p>
-          <div class="hero__row"><div class="hero__price">Desde<b>US$ 980</b><small style="display:block; font-size:12px; color:#cbd5e1; font-weight:500;">aprox. S/ 3,439.80</small></div><a class="hero__btn" href="{{ route('search', ['origin' => 'Lima', 'destination' => 'Cancún']) }}">Ver vuelo</a></div>
+          <div class="hero__row"><div class="hero__price">Desde<b>US$ 980</b></div><a class="hero__btn" href="{{ route('search', ['origin' => 'Lima', 'destination' => 'Cancún']) }}">Ver vuelo</a></div>
         </div>
       </div>
 
@@ -92,7 +92,7 @@
           <span class="hero__tag">Estados Unidos · Norteamérica</span>
           <h2>Nueva York te espera</h2>
           <p>Times Square, Central Park y compras</p>
-          <div class="hero__row"><div class="hero__price">Desde<b>US$ 920</b><small style="display:block; font-size:12px; color:#cbd5e1; font-weight:500;">aprox. S/ 3,229.20</small></div><a class="hero__btn" href="{{ route('search', ['origin' => 'Lima', 'destination' => 'Nueva York']) }}">Ver vuelo</a></div>
+          <div class="hero__row"><div class="hero__price">Desde<b>US$ 920</b></div><a class="hero__btn" href="{{ route('search', ['origin' => 'Lima', 'destination' => 'Nueva York']) }}">Ver vuelo</a></div>
         </div>
       </div>
 
@@ -105,7 +105,7 @@
           <span class="hero__tag">Argentina · Sudamérica</span>
           <h2>Buenos Aires te enamora</h2>
           <p>Tango, gastronomía y cultura en 4 días</p>
-          <div class="hero__row"><div class="hero__price">Desde<b>US$ 520</b><small style="display:block; font-size:12px; color:#cbd5e1; font-weight:500;">aprox. S/ 1,825.20 por noche</small></div><a class="hero__btn" href="{{ route('search', ['origin' => 'Lima', 'destination' => 'Buenos Aires']) }}">Ver vuelo</a></div>
+          <div class="hero__row"><div class="hero__price">Desde<b>US$ 520</b></div><a class="hero__btn" href="{{ route('search', ['origin' => 'Lima', 'destination' => 'Buenos Aires']) }}">Ver vuelo</a></div>
         </div>
       </div>
 

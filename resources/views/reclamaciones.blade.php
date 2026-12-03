@@ -141,17 +141,9 @@
                 </div>
 
                 <div class="claim-group">
-                    <label class="claim-label">SELECCIONA LA MONEDA DEL RECLAMO</label>
-                    <div class="claim-radios">
-                        <label class="claim-radio">
-                            <input type="radio" name="moneda" value="PEN" {{ old('moneda', 'PEN') === 'PEN' ? 'checked' : '' }}>
-                            <span>Soles peruanos (PEN)</span>
-                        </label>
-                        <label class="claim-radio">
-                            <input type="radio" name="moneda" value="USD" {{ old('moneda') === 'USD' ? 'checked' : '' }}>
-                            <span>Dólares (USD)</span>
-                        </label>
-                    </div>
+                    <label class="claim-label">MONEDA DEL RECLAMO</label>
+                    <input type="hidden" name="moneda" value="USD">
+                    <input class="claim-input" type="text" value="Dólares estadounidenses (USD)" disabled style="background: #f1f5f8;">
                 </div>
 
                 <div class="claim-group">

@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Models\Alojamiento;
 use App\Models\Oferta;
+use App\Models\Pago;
 use App\Models\Paquete;
 use App\Models\Reserva;
 use App\Models\ReservaPasajero;
@@ -187,6 +188,26 @@ class ReservaSeeder extends Seeder
             ReservaPasajero::updateOrCreate(
                 ['reserva_id' => $r4->id, 'nombre' => 'Pasajero acompañante 2 ('.$cliente->name.')'],
                 ['documento' => '48192834', 'asiento' => '18D']
+            );
+        }
+
+        // Registrar pagos aprobados de demostración para las reservas confirmadas
+        foreach ([$r1, $r2, $r3 ?? null] as $resConfirmada) {
+            if (! $resConfirmada) {
+                continue;
+            }
+            Pago::updateOrCreate(
+                ['reserva_id' => $resConfirmada->id, 'estado' => 'aprobado'],
+                [
+                    'proveedor' => 'simulador',
+                    'metodo' => 'tarjeta',
+                    'monto_original' => $resConfirmada->total,
+                    'moneda_original' => 'USD',
+                    'monto' => $resConfirmada->total,
+                    'moneda' => 'USD',
+                    'tipo_cambio' => 1,
+                    'verificado_en' => now(),
+                ]
             );
         }
 

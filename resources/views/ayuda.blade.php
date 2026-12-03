@@ -108,7 +108,7 @@
           <span class="faq__tag">Pagos y Facturación</span>
         </button>
         <div class="faq__a">
-          <p>Sí, en World Travel todos los precios mostrados incluyen impuestos de ley (IGV), tasas aeroportuarias y cargos administrativos. Los valores mostrados en Soles son referenciales según el tipo de cambio oficial de 3.51.</p>
+          <p>Sí, en World Travel todos los precios mostrados incluyen impuestos de ley (IGV), tasas aeroportuarias y cargos administrativos, expresados directamente en Dólares estadounidenses (USD).</p>
         </div>
       </article>
 

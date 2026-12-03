@@ -222,7 +222,6 @@
                             <strong id="label-maximo">
                                 @if(!empty($filtros['maximo']))
                                     Hasta US$ {{ number_format($filtros['maximo'], 0, '.', ',') }}
-                                    <small style="display:block; font-size:10px; color:#64748b; font-weight:500;">aprox. S/ {{ number_format($filtros['maximo'] * 3.51, 0, '.', ',') }}</small>
                                 @else
                                     Sin límite
                                 @endif
@@ -233,8 +232,8 @@
                                 <span>Sin límite <small>Cualquier presupuesto</small></span>
                             </button>
                             @foreach ([500, 1000, 1500, 2000, 3000] as $monto)
-                                <button type="button" class="opt" data-val="{{ $monto }}" data-sub="aprox. S/ {{ number_format($monto * 3.51, 0, '.', ',') }}">
-                                    <span>Hasta US$ {{ number_format($monto, 0, '.', ',') }} <small>aprox. S/ {{ number_format($monto * 3.51, 0, '.', ',') }}</small></span>
+                                <button type="button" class="opt" data-val="{{ $monto }}" data-sub="">
+                                    <span>Hasta US$ {{ number_format($monto, 0, '.', ',') }}</span>
                                 </button>
                             @endforeach
                         </div>
@@ -350,7 +349,6 @@
                                     <div>
                                         <span class="wt-price-label">Desde / por persona</span>
                                         <div class="wt-price">US$ {{ number_format((float) $paquete->precio, 2, '.', ',') }}</div>
-                                        <small style="display:block; font-size:11px; color:#64748b; font-weight:500; margin-top:2px;">aprox. S/ {{ number_format((float) $paquete->precio * 3.51, 2, '.', ',') }}</small>
                                     </div>
                                     <a class="btn-ver-detalles" href="{{ route('paquetes.detalle', $paquete) }}">Ver detalles</a>
                                 </div>
@@ -388,10 +386,6 @@
             @endif
         </section>
 
-        <section class="wt-container wt-bottom-banner">
-            <div><span class="wt-kicker">¿NO ENCUENTRAS LO QUE BUSCAS?</span><h2>Diseña tu experiencia a medida.</h2><p>Combina vuelos, noches de hotel y traslados según tu presupuesto.</p></div>
-            <a class="hero__btn" href="{{ route('itinerarios.index') }}" style="display: inline-flex; align-items: center; background: #fff; color: #0b2535; padding: .65rem 1.4rem; border-radius: 10px; font-weight: 700; font-size: .95rem; text-decoration: none;">Crear itinerario</a>
-        </section>
         <p class="wt-catalog-note">Precios referenciales en dólares estadounidenses (USD) basados en disponibilidad de demostración. Sujetos a cambios según fechas.</p>
     </div>
 

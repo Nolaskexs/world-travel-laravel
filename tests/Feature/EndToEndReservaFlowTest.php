@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Destino;
+use App\Models\Pago;
 use App\Models\Paquete;
 use App\Models\Reserva;
 use App\Models\ReservaPasajero;
@@ -157,7 +158,7 @@ class EndToEndReservaFlowTest extends TestCase
         // Verifica que la reserva figure en la vista
         $response->assertSee('Descubre Tokio y Kioto');
         $response->assertSee('US$ 3,600.00');
-        $response->assertSee('aprox. S/');
+        $response->assertDontSee('aprox. S/');
         $response->assertSee('Pagar Reserva');
     }
 
@@ -183,7 +184,7 @@ class EndToEndReservaFlowTest extends TestCase
         $response->assertSee('carlos@example.com');
         $response->assertSee('Descubre Tokio y Kioto');
         $response->assertSee('US$ 3,600.00');
-        $response->assertSee('aprox. S/');
+        $response->assertDontSee('aprox. S/');
     }
 
     public function test_5_administrador_tambien_puede_generar_reserva_y_se_guarda_exitosamente(): void
@@ -283,5 +284,84 @@ class EndToEndReservaFlowTest extends TestCase
             $this->assertNotNull($pasajero->asiento);
             $this->assertNotEmpty($pasajero->asiento);
         }
+    }
+
+    public function test_8_flujo_completo_paquete_inclusiones_pago_y_ver_comprobante_en_dashboard(): void
+    {
+        $this->paquete->update([
+            'incluye_hotel' => true,
+            'incluye_vuelo' => true,
+            'incluye_tour' => true,
+        ]);
+
+        // 1. Búsqueda de paquetes
+        $respBusqueda = $this->get(route('paquetes', ['q' => 'Tokio']));
+        $respBusqueda->assertOk()->assertSee('Descubre Tokio y Kioto');
+
+        // 2. Detalle del paquete (incluye hotel, vuelo y tours)
+        $respDetalle = $this->get(route('paquetes.detalle', $this->paquete));
+        $respDetalle->assertOk()
+            ->assertSee('Alojamiento:')
+            ->assertSee('Incluido');
+
+        // 3. Cotización y confirmación de datos
+        $this->actingAs($this->cliente);
+        $respConfirmar = $this->get(route('reservas.confirmar', ['paquete_id' => $this->paquete->id]));
+        $respConfirmar->assertOk()
+            ->assertSee('¿Qué incluye este paquete?')
+            ->assertSee('Alojamiento (Hotel)')
+            ->assertSee('Total estimado');
+
+        // 4. Registrar reserva y pago aprobado
+        $this->post(route('reservas.store'), [
+            'nombre' => 'Carlos Viajero',
+            'email' => 'carlos@example.com',
+            'documento' => '78945612',
+            'paquete_id' => $this->paquete->id,
+            'fecha_viaje' => now()->addDays(15)->format('Y-m-d'),
+            'num_pasajeros' => 1,
+            'total' => 1800.00,
+        ]);
+
+        $reserva = Reserva::where('user_id', $this->cliente->id)->latest('id')->firstOrFail();
+
+        $pago = Pago::create([
+            'reserva_id' => $reserva->id,
+            'proveedor' => 'simulador',
+            'metodo' => 'tarjeta',
+            'monto_original' => 1800.00,
+            'moneda_original' => 'USD',
+            'monto' => 1800.00,
+            'moneda' => 'USD',
+            'tipo_cambio' => 1,
+            'estado' => 'aprobado',
+            'verificado_en' => now(),
+        ]);
+        $reserva->update(['estado' => 'confirmada']);
+
+        // 5. Dashboard muestra el paquete en su sección, inclusiones y botón Ver comprobante junto a Check-in
+        $respDash = $this->get(route('dashboard'));
+        $respDash->assertOk()
+            ->assertSee('Hotel incluido')
+            ->assertSee('Check-in / Asientos')
+            ->assertSee('Ver comprobante')
+            ->assertSee(route('pagos.comprobante', $pago->id));
+
+        // 6. El comprobante abre correctamente
+        $this->get(route('pagos.comprobante', $pago->id))
+            ->assertOk()
+            ->assertSee('Descubre Tokio y Kioto')
+            ->assertSee('USD');
+    }
+
+    public function test_9_itinerarios_eliminado_y_buscador_sin_boton_x_en_filtros(): void
+    {
+        $this->actingAs($this->cliente)
+            ->get('/itinerarios')
+            ->assertNotFound();
+
+        $this->get(route('search'))
+            ->assertOk()
+            ->assertDontSee('id="closeFilters"', false);
     }
 }

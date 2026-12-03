@@ -27,7 +27,7 @@ return new class extends Migration
 
             // Horarios del tramo
             $table->dateTime('hora_salida');  // Ej: 11:45 PM
-            $table->dateTime('hora_llegada'); // Ej: 02:00 PM (Llega el lun 16 nov)
+            $table->dateTime('hora_llegada'); // Ej: 02:00 PM
             $table->unsignedInteger('duracion_tramo_minutos'); // Ej: 855 (14h 15m)
 
             // Información de la espera antes del siguiente avión (null si es el último tramo)
@@ -43,3 +43,7 @@ return new class extends Migration
         Schema::dropIfExists('vuelo_escalas');
     }
 };
+
+// Procesos secundarios:
+// Búsqueda de detalles de paquetes
+// Proceso de pago en la reserva

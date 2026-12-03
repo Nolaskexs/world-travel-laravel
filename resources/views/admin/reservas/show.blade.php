@@ -253,7 +253,6 @@
                     <span>Total de la reserva</span>
                     <strong>
                         US$ {{ number_format((float) $reserva->total, 2) }}
-                        <small style="display: block; font-size: 12px; color: #64748b; font-weight: 500;">aprox. S/ {{ number_format((float) $reserva->total * 3.51, 2) }}</small>
                     </strong>
                 </div>
 

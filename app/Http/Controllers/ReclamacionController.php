@@ -35,7 +35,7 @@ class ReclamacionController extends Controller
             'motivo' => ['required', 'string', 'in:reclamo_vuelo,queja_atencion,facturacion_cobro,reembolso_cancelacion'],
             'detalle' => ['required', 'string', 'min:10'],
             'pedido' => ['required', 'string', 'min:5'],
-            'moneda' => ['required', 'in:PEN,USD'],
+            'moneda' => ['nullable', 'in:USD'],
             'monto' => ['nullable', 'numeric', 'min:0'],
             'formato_respuesta' => ['required', 'in:digital,fisico'],
         ], [
@@ -67,7 +67,7 @@ class ReclamacionController extends Controller
             'tipo_bien' => 'servicio',
             'producto' => $validated['producto'],
             'reserva' => $validated['reserva'] ?? null,
-            'moneda' => $validated['moneda'],
+            'moneda' => 'USD',
             'monto' => $validated['monto'] ?? null,
             'tipo' => $tipo,
             'motivo' => $validated['motivo'],

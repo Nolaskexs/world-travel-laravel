@@ -400,13 +400,7 @@
                         </td>
 
                         <td>
-                            @if($item->moneda_simbolo === 'S/')
-                                <div class="alojamiento-price">S/ {{ number_format($item->precio_noche, 2) }}</div>
-                                <div class="alojamiento-subprice">aprox. US$ {{ number_format($item->precio_noche / 3.51, 2) }}</div>
-                            @else
-                                <div class="alojamiento-price">US$ {{ number_format($item->precio_noche, 2) }}</div>
-                                <div class="alojamiento-subprice">aprox. S/ {{ number_format($item->precio_noche * 3.51, 2) }}</div>
-                            @endif
+                            <div class="alojamiento-price">US$ {{ number_format($item->precio_noche, 2) }}</div>
                         </td>
 
                         <td>

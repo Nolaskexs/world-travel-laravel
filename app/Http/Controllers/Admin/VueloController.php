@@ -15,20 +15,22 @@ class VueloController extends Controller
     /**
      * Listar y filtrar vuelos comerciales y rutas aéreas.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View // (Listado, filtros y métricas)
     {
         $busqueda = trim((string) $request->query('q', ''));
         $aerolinea = (string) $request->query('aerolinea', '');
         $estado = (string) $request->query('estado', '');
+        // Captura los parámetros de la URL
 
         $query = Vuelo::with(['origen', 'destino'])->latest('id');
-
+        // Carga de una sola vez las relaciones origen y destino para evitar el problema de consultas N+1
         if ($busqueda !== '') {
             $query->where(function ($q) use ($busqueda) {
                 $q->where('codigo_vuelo', 'like', "%{$busqueda}%")
                     ->orWhere('aerolinea', 'like', "%{$busqueda}%")
                     ->orWhereHas('origen', fn ($dest) => $dest->where('nombre', 'like', "%{$busqueda}%")->orWhere('codigo_iata', 'like', "%{$busqueda}%"))
                     ->orWhereHas('destino', fn ($dest) => $dest->where('nombre', 'like', "%{$busqueda}%")->orWhere('codigo_iata', 'like', "%{$busqueda}%"));
+                // Agrupa condiciones para buscar coincidencias o
             });
         }
 
@@ -41,13 +43,13 @@ class VueloController extends Controller
         } elseif ($estado === 'inactivo') {
             $query->where('activo', false);
         }
-
-        $vuelos = $query->paginate(10)->withQueryString();
+        // Filtros exactos y paginación
+        $vuelos = $query->paginate(10)->withQueryString(); // Conserva los filtros activos al cambiar de página.
 
         $totalVuelos = Vuelo::count();
         $aerolineasDistintas = Vuelo::distinct('aerolinea')->count('aerolinea');
         $asientosTotales = Vuelo::sum('asientos_disponibles');
-
+        // Calcula el total de vuelos
         $aerolineasList = Vuelo::distinct('aerolinea')->pluck('aerolinea')->filter()->values();
 
         return view('admin.vuelos.index', compact(
@@ -74,6 +76,7 @@ class VueloController extends Controller
 
     /**
      * Almacenar un nuevo vuelo en MySQL.
+     * Validación y guardado
      */
     public function store(Request $request): RedirectResponse
     {
@@ -99,17 +102,18 @@ class VueloController extends Controller
             'codigo_vuelo.unique' => 'Ya existe un vuelo programado con este código.',
         ]);
 
-        $salida = Carbon::parse($datos['fecha_salida']);
+        $salida = Carbon::parse($datos['fecha_salida']); // Manipular
         $llegada = Carbon::parse($datos['fecha_llegada']);
         $duracionMinutos = $salida->diffInMinutes($llegada);
         $diasDiferencia = $salida->diffInDays($llegada);
-
+        // evitando que el administrador tenga que calcularlos a mano.
         $precioAdulto = (float) $datos['precio_adulto'];
         $impuestos = (float) $datos['impuestos_tasas'];
         $precioFinal = round($precioAdulto + $impuestos, 2);
+        // Cálculos automáticos de tarifas
 
-        Vuelo::create([
-            'codigo_vuelo' => strtoupper($datos['codigo_vuelo']),
+        Vuelo::create([ // Inserción
+            'codigo_vuelo' => strtoupper($datos['codigo_vuelo']), // normalizando el código a mayúsculas
             'aerolinea' => $datos['aerolinea'],
             'origen_id' => $datos['origen_id'],
             'destino_id' => $datos['destino_id'],
@@ -212,6 +216,7 @@ class VueloController extends Controller
 
     /**
      * Eliminar un vuelo protegiendo la integridad referencial.
+     * Control de integridad referencial: Antes de borrar, verifica...
      */
     public function destroy(Vuelo $vuelo): RedirectResponse
     {

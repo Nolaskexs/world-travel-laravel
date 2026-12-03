@@ -10,7 +10,7 @@
       <div class="login">
       <div id="intro">
         <h1>Crear tu cuenta</h1>
-        <p class="lead">Regístrate para empezar a guardar tus itinerarios y planificar tu próximo viaje.</p>
+        <p class="lead">Regístrate para reservar tus vuelos, alojamientos y paquetes turísticos con total seguridad.</p>
       </div>
 
       @if ($errors->any())

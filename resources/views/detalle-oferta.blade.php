@@ -46,7 +46,6 @@
                 <span class="wt-booking-card__discount">Promoción -{{ $oferta->descuento_porcentaje }}%</span>
                 <p class="wt-booking-card__old">Precio habitual: <s>US$ {{ number_format($precioOriginal, 2, '.', ',') }}</s></p>
                 <div class="wt-booking-card__price">US$ {{ number_format($precioFinal, 2, '.', ',') }}</div>
-                <small style="display:block; font-size:12px; color:#64748b; font-weight:600; margin-top:-4px; margin-bottom:4px;">aprox. S/ {{ number_format($precioFinal * 3.51, 2, '.', ',') }}</small>
                 <small>Por persona · USD · precio promocional</small>
                 <p class="wt-booking-card__valid">Hasta el {{ $oferta->fecha_fin->format('d/m/Y') }}</p>
 

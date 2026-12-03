@@ -47,7 +47,6 @@
                                     <div>
                                         <span class="wt-price-label">Antes <s>US$ {{ number_format($precioOriginal, 2, '.', ',') }}</s></span>
                                         <div class="wt-price wt-price--offer">US$ {{ number_format($precioFinal, 2, '.', ',') }}</div>
-                                        <small style="display:block; font-size:11px; color:#64748b; font-weight:500; margin-top:2px;">aprox. S/ {{ number_format($precioFinal * 3.51, 2, '.', ',') }}</small>
                                         <small>Por persona · precio de prueba</small>
                                     </div>
                                     <a class="btn-ver-detalles" href="{{ route('ofertas.detalle', $oferta) }}">Ver detalles</a>

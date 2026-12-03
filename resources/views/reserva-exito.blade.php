@@ -98,7 +98,20 @@
                     </div>
                 </div>
 
+                @php
+                    $pagoAprobadoExito = $reserva->pagos()
+                        ->where('estado', 'aprobado')
+                        ->where('proveedor', 'simulador')
+                        ->latest('id')
+                        ->first();
+                @endphp
+
                 <div class="checkout-exito__acciones">
+                    @if ($reserva->estado === 'pendiente')
+                        <a href="{{ route('pagos.show', $reserva->id) }}" style="background: #2563eb; color: #fff;">Realizar pago ahora</a>
+                    @elseif ($pagoAprobadoExito)
+                        <a href="{{ route('pagos.comprobante', $pagoAprobadoExito->id) }}" style="background: #0f766e; color: #fff;">Ver comprobante</a>
+                    @endif
                     <a href="{{ route('dashboard') }}">Ir a mi panel</a>
                     <a href="{{ route('inicio') }}">Volver al inicio</a>
                 </div>

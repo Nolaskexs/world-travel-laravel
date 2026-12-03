@@ -111,9 +111,7 @@
             <div class="hotel-grid" id="listaHoteles">
                 @forelse ($alojamientos as $alojamiento)
                     @php
-                        $esSoles = ($alojamiento->moneda_simbolo ?? 'US$') === 'S/';
-                        $precioUsd = $esSoles ? round((float) $alojamiento->precio / 3.51) : (float) $alojamiento->precio;
-                        $precioSoles = $esSoles ? (float) $alojamiento->precio : round((float) $alojamiento->precio * 3.51, 2);
+                        $precioUsd = (float) $alojamiento->precio;
                         $imagenTarjeta = $alojamiento->imagen_tarjeta ?: $alojamiento->imagen ?: 'icons/hotel1.jpg';
                         $imgSrc = str_starts_with($imagenTarjeta, 'http') ? $imagenTarjeta : asset(ltrim($imagenTarjeta, '/'));
                     @endphp
@@ -135,13 +133,7 @@
                             <div class="hotel-footer">
                                 <div>
                                     <small>Precio referencial / noche</small>
-                                    @if($esSoles)
-                                        <strong>S/ {{ number_format($precioSoles, 0, '.', ',') }}</strong>
-                                        <small style="display:block; font-size:11px; color:#64748b; font-weight:500;">aprox. US$ {{ number_format($precioUsd, 2, '.', ',') }}</small>
-                                    @else
-                                        <strong>US$ {{ number_format($precioUsd, 0, '.', ',') }}</strong>
-                                        <small style="display:block; font-size:11px; color:#64748b; font-weight:500;">aprox. S/ {{ number_format($precioSoles, 2, '.', ',') }}</small>
-                                    @endif
+                                    <strong>US$ {{ number_format($precioUsd, 0, '.', ',') }}</strong>
                                 </div>
 
                                 <a href="{{ route('alojamientos.detalle', ['codigo' => $alojamiento->codigo]) }}"

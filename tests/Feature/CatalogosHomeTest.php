@@ -135,23 +135,6 @@ class CatalogosHomeTest extends TestCase
         $response->assertSee('icons/india.jpg');
     }
 
-    public function test_itinerarios_muestra_autocompletado_y_alerta_de_presupuesto(): void
-    {
-        $user = User::create([
-            'name' => 'Itin User',
-            'email' => 'itinuser@worldtravel.com',
-            'password' => bcrypt('password123'),
-            'rol' => 'cliente',
-        ]);
-
-        $response = $this->actingAs($user)->get(route('itinerarios.index'));
-        $response->assertStatus(200);
-        $response->assertSee('Crear itinerario');
-        $response->assertSee('it-sidebar-budget-status');
-        $response->assertSee('wt-dest-suggest');
-        $response->assertSee('CATALOGO =', false);
-    }
-
     public function test_dashboards_tienen_reservas_por_categoria(): void
     {
         $this->seed(ReservaSeeder::class);

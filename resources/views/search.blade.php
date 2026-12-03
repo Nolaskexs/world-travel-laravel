@@ -145,23 +145,15 @@
         <aside class="filters" id="filters" aria-label="Filtros de búsqueda">
         <div class="fhead">
           <h2>Filtros</h2>
-          <button class="ico-btn" id="closeFilters" type="button" aria-label="Cerrar filtros">
-            <svg class="i"><use href="#i-x"/></svg>
-          </button>
         </div>
         
         <section class="cur">
           <h3>Moneda</h3>
-          <small>Tipo de cambio: S/ 3,51</small>
+          <small>Tarifas estandarizadas en USD</small>
           <div class="dd-wrap">
-            <button type="button" class="field" data-dd="currency" aria-expanded="false">
-              <span id="curLabel">Dólares</span>
-              <svg class="i chev"><use href="#i-down"/></svg>
+            <button type="button" class="field" disabled style="cursor: default; opacity: .9;">
+              <span id="curLabel">Dólares (USD)</span>
             </button>
-            <div class="dd dd--cur" id="dd-currency" hidden>
-              <button type="button" class="opt is-sel" data-cur="USD">Dólares</button>
-              <button type="button" class="opt" data-cur="PEN">Soles</button>
-            </div>
           </div>
         </section>
         
@@ -235,7 +227,7 @@
     <div class="modal" id="modal" aria-hidden="true">
       <div class="modal__box" role="dialog" aria-modal="true" aria-labelledby="mTitle">
         <div class="modal__h">
-          <h2 id="mTitle">Detalle de itinerario</h2>
+          <h2 id="mTitle">Detalle del vuelo</h2>
           <button type="button" class="ico-btn" id="mClose" aria-label="Cerrar">
             <svg class="i"><use href="#i-x"/></svg>
           </button>

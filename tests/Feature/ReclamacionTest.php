@@ -68,7 +68,7 @@ class ReclamacionTest extends TestCase
             'motivo' => 'reclamo_vuelo',
             'detalle' => 'Detalle de prueba para reclamo.',
             'pedido' => 'Pedido de prueba.',
-            'moneda' => 'PEN',
+            'moneda' => 'USD',
             'formato_respuesta' => 'digital',
             'estado' => 'pendiente',
         ]);
@@ -101,7 +101,7 @@ class ReclamacionTest extends TestCase
             'motivo' => 'queja_atencion',
             'detalle' => 'Queja de atención de prueba.',
             'pedido' => 'Disculpas del personal.',
-            'moneda' => 'PEN',
+            'moneda' => 'USD',
             'formato_respuesta' => 'digital',
             'estado' => 'pendiente',
         ]);

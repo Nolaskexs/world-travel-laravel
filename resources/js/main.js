@@ -81,7 +81,6 @@
         <div class="card-precio">
           <small>Precio referencial</small>
           <strong>US$ ${price}</strong>
-          <small class="precio-soles" style="display:block; font-size:11px; color:#64748b; font-weight:500;">aprox. S/ ${Math.round(parseFloat(String(price).replace(/\./g, '').replace(/,/g, '')) * 3.51).toLocaleString('es-PE')}</small>
         </div>
         <a href="${link || '/paquetes'}" class="btn-ver-detalles">Ver detalles</a>
       </div>
@@ -104,7 +103,6 @@
             <small>Precio referencial / noche</small>
             <small class="precio-anterior">US$ ${old}</small>
             <strong>US$ ${now}</strong>
-            <small class="precio-soles" style="display:block; font-size:11px; color:#64748b; font-weight:500;">aprox. S/ ${Math.round(parseFloat(String(now).replace(/\./g, '').replace(/,/g, '')) * 3.51).toLocaleString('es-PE')}</small>
           </div>
           <a href="${link || '/alojamientos'}" class="btn-ver-detalles">Ver detalles</a>
         </div>

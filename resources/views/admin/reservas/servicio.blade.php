@@ -454,9 +454,6 @@
 
                             <td class="reservas-price">
                                 <div>US$ {{ number_format((float) $reserva->total, 2) }}</div>
-                                <small class="reservas-sub">
-                                    aprox. S/ {{ number_format((float) $reserva->total * 3.51, 2) }}
-                                </small>
                             </td>
 
                             <td>

@@ -142,9 +142,6 @@
                         <span>Total estimado</span>
                         <div style="text-align: right;">
                             <strong id="displayTotal" style="display: block;">US$ {{ number_format($totalEstimado, 2) }}</strong>
-                            <small id="displayTotalSoles" style="display: block; font-size: 12px; color: #64748b; font-weight: 600; margin-top: 2px;">
-                                aprox. S/ {{ number_format($totalEstimado * 3.51, 2) }}
-                            </small>
                         </div>
                     </div>
 
@@ -163,13 +160,10 @@
             const displayPasajeros = document.getElementById('displayPasajeros');
             const displaySubtotal = document.getElementById('displaySubtotal');
             const displayTotal = document.getElementById('displayTotal');
-            const displayTotalSoles = document.getElementById('displayTotalSoles');
             const btnAsientos = document.getElementById('btnElegirAsientosOferta');
             const precioUnitario = {{ (float) $precioFinal }};
-            const tipoCambio = 3.51;
 
             const formatMoney = (val) => 'US$ ' + Number(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-            const formatSoles = (val) => 'aprox. S/ ' + Number(val * tipoCambio).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
             function recalcular() {
                 const pax = parseInt(selectNumPasajeros ? selectNumPasajeros.value : 1, 10) || 1;
@@ -178,7 +172,6 @@
                 if (displayPasajeros) displayPasajeros.textContent = pax;
                 if (displaySubtotal) displaySubtotal.textContent = formatMoney(total);
                 if (displayTotal) displayTotal.textContent = formatMoney(total);
-                if (displayTotalSoles) displayTotalSoles.textContent = formatSoles(total);
 
                 if (btnAsientos) {
                     try {

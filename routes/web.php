@@ -10,12 +10,12 @@ use App\Http\Controllers\Admin\FacturacionController;
 use App\Http\Controllers\Admin\PaqueteController;
 use App\Http\Controllers\Admin\ReclamacionController as AdminReclamacionController;
 use App\Http\Controllers\Admin\ReservaController;
+use App\Http\Controllers\Admin\VueloController;
 use App\Http\Controllers\AlojamientoController;
 use App\Http\Controllers\AsientoController;
 use App\Http\Controllers\BuscadorController;
 use App\Http\Controllers\CatalogoViajesController;
 use App\Http\Controllers\DashboardController;
-use App\Http\Controllers\ItinerarioController;
 use App\Http\Controllers\PagoController;
 use App\Http\Controllers\ReclamacionController;
 use App\Http\Controllers\ReservaClienteController;
@@ -215,26 +215,6 @@ Route::get('/ofertas/{oferta}', [
     'detalleOferta',
 ])->name('ofertas.detalle');
 
-/*
-|--------------------------------------------------------------------------
-| 10. Itinerarios de usuarios autenticados
-|--------------------------------------------------------------------------
-*/
-
-Route::middleware('auth')->group(function () {
-
-    Route::get('/itinerarios', [
-        ItinerarioController::class,
-        'index',
-    ])->name('itinerarios.index');
-
-    Route::post('/itinerarios', [
-        ItinerarioController::class,
-        'store',
-    ])->name('itinerarios.store');
-
-});
-
 Route::get('/pagos/{reserva}', [PagoController::class, 'show'])
     ->middleware('auth')
     ->name('pagos.show');
@@ -248,44 +228,6 @@ Route::get(
     '/pagos/comprobante/{pago}',
     [PagoController::class, 'comprobante']
 )->middleware('auth')->name('pagos.comprobante');
-
-/*
-|--------------------------------------------------------------------------
-| 11. Vista previa de itinerarios
-|--------------------------------------------------------------------------
-| Disponible solamente en el entorno local.
-*/
-
-if (app()->environment('local')) {
-
-    Route::get('/vista-previa-itinerarios', function () {
-
-        $catalogoDestinos = Paquete::where('activo', true)
-            ->select('destino as ciudad', 'pais', 'precio as costo_referencial', 'imagen_url')
-            ->orderBy('destino')
-            ->get()
-            ->map(function ($p) {
-                $img = $p->imagen_url;
-                $url = ! empty($img) ? (str_starts_with($img, 'http') ? $img : asset(ltrim($img, '/'))) : asset('icons/MachuPicchu1-Carrusel.jpg');
-
-                return [
-                    'ciudad' => $p->ciudad,
-                    'pais' => $p->pais,
-                    'costo' => (float) $p->costo_referencial,
-                    'imagen' => $url,
-                ];
-            })
-            ->unique('ciudad')
-            ->values();
-
-        return view('itinerarios', [
-            'itinerarios' => collect(),
-            'catalogoDestinos' => $catalogoDestinos,
-        ]);
-
-    })->name('itinerarios.preview');
-
-}
 
 /*
 |--------------------------------------------------------------------------
@@ -359,6 +301,9 @@ Route::middleware(['auth', 'can:administrar'])
 
         // ALOJAMIENTOS: CRUD completo de hoteles
         Route::resource('alojamientos', AdminAlojamientoController::class);
+
+        // VUELOS: CRUD completo de rutas e itinerarios aéreos
+        Route::resource('vuelos', VueloController::class);
 
         // FACTURACIÓN: Listado y balance financiero
         Route::get('/facturacion', [

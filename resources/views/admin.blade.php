@@ -65,6 +65,12 @@
             'href' => url('/admin/destinos')
         ],
         [
+            'key' => 'vuelos',
+            'label' => 'Vuelos',
+            'icon' => 'plane',
+            'href' => route('admin.vuelos.index')
+        ],
+        [
             'key' => 'clientes',
             'label' => 'Clientes',
             'icon' => 'users',

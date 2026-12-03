@@ -46,12 +46,4 @@ class User extends Authenticatable
     {
         return $this->hasMany(Reserva::class);
     }
-
-    /**
-     * Itinerarios creados por el usuario.
-     */
-    public function itinerarios(): HasMany
-    {
-        return $this->hasMany(Itinerario::class);
-    }
 }

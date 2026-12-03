@@ -18,8 +18,16 @@
             <h2 style="margin:20px 0;">Resumen de reserva</h2>
 
             <p><strong>Reserva:</strong> #{{ $reserva->id }}</p>
-            <p><strong>Paquete:</strong> {{ $paquete->titulo }}</p>
+            <p><strong>Paquete / Servicio:</strong> {{ $paquete->titulo }}</p>
             <p><strong>Destino:</strong> {{ $paquete->destino }}</p>
+            @if (isset($paquete->incluye_hotel) && $paquete->incluye_hotel !== null)
+                <p>
+                    <strong>Incluye:</strong>
+                    {{ $paquete->incluye_hotel ? 'Alojamiento' : 'Sin alojamiento' }}
+                    · {{ $paquete->incluye_vuelo ? 'Vuelo' : 'Sin vuelo' }}
+                    · {{ $paquete->incluye_tour ? 'Actividades / Tours' : 'Sin actividades' }}
+                </p>
+            @endif
             <p><strong>Pasajeros:</strong> {{ $reserva->num_pasajeros }}</p>
             @php
                 $asientosCheck = $reserva->pasajeros->pluck('asiento')->filter()->values();
@@ -30,11 +38,10 @@
 
             <hr style="margin:24px 0;">
 
-            <h2 style="color:#0b1c27; margin-bottom: 4px;">
+            <h2 style="color:#0b1c27; margin-bottom: 12px;">
                 {{ $moneda }}
                 {{ number_format($reserva->total, 2) }}
             </h2>
-            <small style="display: block; font-size: 13px; color: #64748b; font-weight: 500; margin-bottom: 12px;">aprox. S/ {{ number_format($reserva->total * 3.51, 2) }}</small>
 
             <p>Estado: <strong>{{ ucfirst($reserva->estado) }}</strong></p>
             <div style="margin-top: 12px;">

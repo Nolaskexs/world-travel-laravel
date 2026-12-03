@@ -39,8 +39,8 @@
             </details>
 
             <details class="wt-info__faq">
-                <summary>¿Se pueden consultar precios en soles o euros?</summary>
-                <p>Los paquetes muestran actualmente su moneda configurada. La conversión entre USD, PEN y EUR es una función prevista para una etapa posterior de desarrollo.</p>
+                <summary>¿En qué moneda se expresan los precios?</summary>
+                <p>Estandarizamos el sistema 100% en dólares estadounidenses (USD), la moneda estándar del turismo internacional, para que todas las cotizaciones y comprobantes mantengan un criterio uniforme.</p>
             </details>
 
             <details class="wt-info__faq">

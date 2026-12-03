@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Models\Pago;
-use App\Models\Paquete;
 use App\Models\Reserva;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,11 +23,67 @@ class PagoController extends Controller
         );
     }
 
+    private function resolverServicioResumen(Reserva $reserva): object
+    {
+        $reserva->loadMissing(['paquete', 'oferta.paquete', 'alojamiento', 'vuelo.origen', 'vuelo.destino']);
+
+        if ($reserva->paquete) {
+            return $reserva->paquete;
+        }
+
+        if ($reserva->oferta?->paquete) {
+            $paqueteOferta = $reserva->oferta->paquete;
+
+            return (object) [
+                'titulo' => $reserva->oferta->titulo ?: $paqueteOferta->titulo,
+                'destino' => $paqueteOferta->destino,
+                'moneda' => $paqueteOferta->moneda ?: 'USD',
+                'incluye_hotel' => (bool) $paqueteOferta->incluye_hotel,
+                'incluye_vuelo' => (bool) $paqueteOferta->incluye_vuelo,
+                'incluye_tour' => (bool) $paqueteOferta->incluye_tour,
+            ];
+        }
+
+        if ($reserva->alojamiento) {
+            return (object) [
+                'titulo' => $reserva->alojamiento->nombre,
+                'destino' => $reserva->alojamiento->ubicacion ?: 'Alojamiento',
+                'moneda' => $reserva->moneda ?: 'USD',
+                'incluye_hotel' => true,
+                'incluye_vuelo' => false,
+                'incluye_tour' => false,
+            ];
+        }
+
+        if ($reserva->vuelo) {
+            $origen = $reserva->vuelo->origen?->nombre ?? 'Origen';
+            $destino = $reserva->vuelo->destino?->nombre ?? 'Destino';
+
+            return (object) [
+                'titulo' => $reserva->detalle_servicio ?: "Vuelo {$reserva->vuelo->codigo_vuelo}",
+                'destino' => "{$origen} → {$destino}",
+                'moneda' => $reserva->vuelo->moneda ?: 'USD',
+                'incluye_hotel' => false,
+                'incluye_vuelo' => true,
+                'incluye_tour' => false,
+            ];
+        }
+
+        return (object) [
+            'titulo' => $reserva->detalle_servicio ?: "Reserva #{$reserva->id}",
+            'destino' => 'World Travel',
+            'moneda' => $reserva->moneda ?: 'USD',
+            'incluye_hotel' => null,
+            'incluye_vuelo' => null,
+            'incluye_tour' => null,
+        ];
+    }
+
     public function show(Reserva $reserva): View
     {
         $this->verificarCliente($reserva);
 
-        $paquete = Paquete::findOrFail($reserva->paquete_id);
+        $paquete = $this->resolverServicioResumen($reserva);
         $moneda = strtoupper($paquete->moneda ?: 'USD');
 
         $pagos = Pago::where('reserva_id', $reserva->id)
@@ -113,9 +168,7 @@ class PagoController extends Controller
                 'Esta reserva no está pendiente.'
             );
 
-            $paquete = Paquete::findOrFail(
-                $reservaActual->paquete_id
-            );
+            $paquete = $this->resolverServicioResumen($reservaActual);
 
             $moneda = strtoupper($paquete->moneda ?: 'USD');
 
@@ -171,7 +224,7 @@ class PagoController extends Controller
 
         $this->verificarCliente($reserva);
 
-        $paquete = Paquete::findOrFail($reserva->paquete_id);
+        $paquete = $this->resolverServicioResumen($reserva);
 
         return view('pagos.comprobante', compact(
             'pago',

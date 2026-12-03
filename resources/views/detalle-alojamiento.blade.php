@@ -19,7 +19,7 @@
             'ubicacion' => $alojamiento->ubicacion,
             'precio' => (float) $alojamiento->precio,
             'precio_anterior' => (float) $alojamiento->precio_anterior,
-            'moneda_simbolo' => $alojamiento->moneda_simbolo ?? 'US$',
+            'moneda_simbolo' => 'US$',
             'puntuacion' => $alojamiento->puntuacion,
             'estrellas' => $alojamiento->estrellas,
             'habitacion' => $alojamiento->habitacion,
@@ -111,20 +111,14 @@
                         <h2>Reserva tu alojamiento</h2>
 
                         <p>Precio referencial por noche</p>
-                        @if(($hotel['moneda_simbolo'] ?? 'US$') === 'S/')
-                            <strong>S/ {{ number_format($hotel['precio'], 0, '.', ',') }}</strong>
-                            <small style="display:block; font-size:12px; color:#64748b; font-weight:600; margin-top:-10px; margin-bottom:12px;">aprox. US$ {{ number_format($hotel['precio'] / 3.51, 2) }}</small>
-                        @else
-                            <strong>US$ {{ number_format($hotel['precio'], 0, '.', ',') }}</strong>
-                            <small style="display:block; font-size:12px; color:#64748b; font-weight:600; margin-top:-10px; margin-bottom:12px;">aprox. S/ {{ number_format($hotel['precio'] * 3.51, 2) }}</small>
-                        @endif
+                        <strong>US$ {{ number_format($hotel['precio'], 0, '.', ',') }}</strong>
                         @if(!empty($hotel['precio_anterior']))
                             <small style="text-decoration: line-through; color: #94a3b8; display: block; margin-top: -15px; margin-bottom: 15px;">
-                                Precio habitual: {{ $hotel['moneda_simbolo'] ?? 'US$' }} {{ number_format($hotel['precio_anterior'], 0, '.', ',') }}
+                                Precio habitual: US$ {{ number_format($hotel['precio_anterior'], 0, '.', ',') }}
                             </small>
                         @endif
 
-                        <form id="formReservaHotel" data-precio="{{ $hotel['precio'] }}" data-simbolo="{{ $hotel['moneda_simbolo'] ?? 'US$' }}">
+                        <form id="formReservaHotel" data-precio="{{ $hotel['precio'] }}" data-simbolo="US$">
 
                             <div class="reserva-campo">
                                 <label for="fechaEntrada">Fecha de entrada</label>
@@ -149,8 +143,7 @@
                             <div class="reserva-resumen">
                                 <p>Noches: <span id="totalNoches">0</span></p>
                                 <p>Total estimado:</p>
-                                <h3 id="precioTotal">{{ $hotel['moneda_simbolo'] ?? 'US$' }} 0.00</h3>
-                                <small id="precioSecundario" style="display:block; font-size:12px; color:#64748b; font-weight:600; margin-top:-4px;">aprox. {{ ($hotel['moneda_simbolo'] ?? 'US$') === 'S/' ? 'US$ 0.00' : 'S/ 0.00' }}</small>
+                                <h3 id="precioTotal">US$ 0.00</h3>
                             </div>
 
                             <button type="submit">
@@ -414,26 +407,14 @@
 
             if (noches <= 0) {
                 nochesTexto.textContent = '0';
-                totalTexto.textContent = simbolo + ' 0.00';
-                const secEl = document.getElementById('precioSecundario');
-                if (secEl) {
-                    secEl.textContent = 'aprox. ' + (simbolo === 'S/' ? 'US$ 0.00' : 'S/ 0.00');
-                }
+                totalTexto.textContent = 'US$ 0.00';
                 return;
             }
 
             const total = noches * precioNoche;
             nochesTexto.textContent = noches;
             totalTexto.textContent =
-                simbolo + ' ' + total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-            const secEl = document.getElementById('precioSecundario');
-            if (secEl) {
-                if (simbolo === 'S/') {
-                    secEl.textContent = 'aprox. US$ ' + (total / 3.51).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                } else {
-                    secEl.textContent = 'aprox. S/ ' + (total * 3.51).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-                }
-            }
+                'US$ ' + total.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
         }
 
         entrada.addEventListener('change', () => {

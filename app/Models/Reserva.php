@@ -90,4 +90,12 @@ class Reserva extends Model
     {
         return $this->hasMany(ReservaPasajero::class);
     }
+
+    /**
+     * Pagos registrados para la reserva.
+     */
+    public function pagos(): HasMany
+    {
+        return $this->hasMany(Pago::class);
+    }
 }

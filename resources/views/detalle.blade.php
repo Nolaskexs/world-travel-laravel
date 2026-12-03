@@ -38,7 +38,7 @@
                     </div>
                     <div class="hotel-precio">
                         <small>Precio referencial / noche</small>
-                        <strong>S/ 250</strong>
+                        <strong>US$ 75</strong>
                     </div>
                     <button class="hotel-boton">Reservar ahora</button>
                 </div>

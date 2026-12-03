@@ -36,7 +36,7 @@ class DashboardController extends Controller
         ];
 
         // 3. Consultar las reservas del cliente desde la base de datos con relaciones
-        $reservas = Reserva::with(['paquete', 'alojamiento', 'vuelo', 'oferta', 'pasajeros'])
+        $reservas = Reserva::with(['paquete', 'alojamiento', 'vuelo', 'oferta', 'pasajeros', 'pagos'])
             ->where('user_id', $user->id)
             ->orderBy('fecha_viaje')
             ->get();
@@ -97,6 +97,9 @@ class DashboardController extends Controller
 
             $asientosTodos = $reserva->pasajeros->pluck('asiento')->filter()->values()->all();
             $asientosTexto = ! empty($asientosTodos) ? implode(', ', $asientosTodos) : ($reserva->asientos ?? null);
+            $pagoAprobado = $reserva->pagos->first(
+                fn ($p) => $p->estado === 'aprobado' && $p->proveedor === 'simulador'
+            );
 
             return [
                 'id' => $reserva->id,
@@ -110,6 +113,7 @@ class DashboardController extends Controller
                 'asientos_texto' => $asientosTexto,
                 'imagen' => $img,
                 'checkin_url' => route('asientos.checkin', $reserva->id),
+                'comprobante_url' => $pagoAprobado ? route('pagos.comprobante', $pagoAprobado->id) : null,
             ];
         })->values()->all();
 

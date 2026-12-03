@@ -309,7 +309,6 @@
                         </td>
                         <td style="padding: 12px;">
                             <strong style="display: block; font-weight: 700; color: #0f172a;">US$ {{ number_format($res->total, 2) }}</strong>
-                            <small style="display: block; font-size: 11px; color: #64748b; font-weight: 500;">aprox. S/ {{ number_format($res->total * 3.51, 2) }}</small>
                         </td>
                         <td style="padding: 12px;">
                             @php

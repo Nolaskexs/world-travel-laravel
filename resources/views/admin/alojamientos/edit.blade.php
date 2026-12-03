@@ -173,11 +173,9 @@
 
                 <!-- MONEDA -->
                 <div class="wt-form-group">
-                    <label class="wt-form-label" for="moneda">Moneda *</label>
-                    <select id="moneda" name="moneda" class="wt-select" required>
-                        <option value="USD" {{ old('moneda', $alojamiento->moneda) === 'USD' ? 'selected' : '' }}>Dólares (US$)</option>
-                        <option value="PEN" {{ old('moneda', $alojamiento->moneda) === 'PEN' ? 'selected' : '' }}>Soles (S/)</option>
-                    </select>
+                    <label class="wt-form-label" for="moneda_display">Moneda *</label>
+                    <input type="hidden" name="moneda" value="USD">
+                    <input type="text" id="moneda_display" value="Dólares estadounidenses (USD)" class="wt-input" disabled style="background: #f1f5f8;">
                     @error('moneda') <div class="wt-error">{{ $message }}</div> @enderror
                 </div>
 
