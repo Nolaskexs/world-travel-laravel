@@ -46,14 +46,11 @@ class DashboardController extends Controller
             ->filter(fn ($r) => $r->fecha_viaje && $r->fecha_viaje >= now()->startOfDay())
             ->count();
 
-        // Check-in disponible si faltan 7 días o menos para el viaje y está confirmada
-        $checkInDisponible = $reservas->where('estado', 'confirmada')
-            ->filter(function ($r) {
-                return $r->fecha_viaje
-                    && $r->fecha_viaje >= now()->startOfDay()
-                    && $r->fecha_viaje <= now()->addDays(7)->endOfDay();
-            })
-            ->count();
+        $checkInDisponible = $reservas->filter(function ($r) {
+            $e = $r->evaluarElegibilidadCheckin();
+
+            return ($e['elegible'] ?? false) === true;
+        })->count();
 
         $reservasPendientes = $reservas->where('estado', 'pendiente')->count();
 
@@ -75,8 +72,15 @@ class DashboardController extends Controller
                 default => ucfirst($estado),
             };
 
-            // Si está dentro de los 3 días de viaje, mostrar check-in disponible
-            if ($estado === 'confirmada' && $reserva->fecha_viaje && $reserva->fecha_viaje <= now()->addDays(3) && $reserva->fecha_viaje >= now()->startOfDay()) {
+            $checkin = $reserva->evaluarElegibilidadCheckin();
+            $checkinPuede = (bool) ($checkin['elegible'] ?? false);
+            $checkinRealizado = ($reserva->checkin_estado === 'realizado') || (($checkin['ya_realizado'] ?? false) === true);
+            $checkinAplica = (bool) ($checkin['incluye_vuelo'] ?? $reserva->incluyeVuelo());
+
+            if ($checkinRealizado) {
+                $estado = 'checkin_realizado';
+                $estadoLabel = 'Check-in Realizado';
+            } elseif ($checkinPuede) {
                 $estado = 'checkin';
                 $estadoLabel = 'Check-in Disponible';
             }
@@ -84,12 +88,12 @@ class DashboardController extends Controller
             $titulo = $reserva->detalle_servicio
                 ?: ($paquete ? ($paquete->titulo ?? "Viaje a {$paquete->destino}")
                 : ($reserva->alojamiento ? $reserva->alojamiento->nombre
-                : ($reserva->vuelo ? "Vuelo {$reserva->vuelo->numero_vuelo}"
+                : ($reserva->vuelo ? "Vuelo {$reserva->vuelo->codigo_vuelo}"
                 : ($reserva->oferta ? $reserva->oferta->titulo : "Reserva #{$reserva->id}"))));
 
             $img = $paquete?->imagen_url
                 ?: ($reserva->alojamiento ? $reserva->alojamiento->imagen_url
-                : 'icons/roma.jpg');
+                : ($reserva->oferta?->paquete?->imagen_url ?: 'icons/roma.jpg'));
 
             if (! str_starts_with($img, 'http') && ! str_starts_with($img, 'img/') && ! str_starts_with($img, 'icons/')) {
                 $img = 'icons/'.$img;
@@ -112,7 +116,12 @@ class DashboardController extends Controller
                 'nota' => $reserva->num_pasajeros.' '.($reserva->num_pasajeros === 1 ? 'pasajero' : 'pasajeros'),
                 'asientos_texto' => $asientosTexto,
                 'imagen' => $img,
-                'checkin_url' => route('asientos.checkin', $reserva->id),
+                'checkin_url' => route('checkin.show', $reserva->id),
+                'checkin_aplica' => $checkinAplica,
+                'checkin_puede' => $checkinPuede,
+                'checkin_realizado' => $checkinRealizado,
+                'checkin_mensaje' => $checkin['mensaje'] ?? null,
+                'detalle_url' => route('reservas.detalle', $reserva->id),
                 'comprobante_url' => $pagoAprobado ? route('pagos.comprobante', $pagoAprobado->id) : null,
             ];
         })->values()->all();
@@ -145,6 +154,24 @@ class DashboardController extends Controller
                 ]]);
             }
 
+            $checkin = $reserva->evaluarElegibilidadCheckin();
+            $checkinAplica = (bool) ($checkin['incluye_vuelo'] ?? $reserva->incluyeVuelo());
+            $checkinPuede = (bool) ($checkin['elegible'] ?? false);
+            $checkinRealizado = ($reserva->checkin_estado === 'realizado') || (($checkin['ya_realizado'] ?? false) === true);
+
+            $accionLabel = 'Detalles';
+            $accionUrl = route('reservas.detalle', $reserva->id);
+            if ($checkinRealizado) {
+                $accionLabel = 'Ver check-in';
+                $accionUrl = route('checkin.show', $reserva->id);
+            } elseif ($checkinPuede) {
+                $accionLabel = 'Realizar check-in';
+                $accionUrl = route('checkin.show', $reserva->id);
+            } elseif ($checkinAplica && $reserva->estado === 'confirmada') {
+                $accionLabel = 'Check-in no disponible';
+                $accionUrl = route('checkin.show', $reserva->id);
+            }
+
             foreach ($pasajerosLista as $p) {
                 $pPartes = preg_split('/\s+/', trim($p->nombre)) ?: [$p->nombre];
                 $pInit = mb_strtoupper(mb_substr($pPartes[0] ?? 'V', 0, 1).mb_substr($pPartes[1] ?? '', 0, 1));
@@ -160,8 +187,8 @@ class DashboardController extends Controller
                     'destino' => $destinoCode,
                     'destino_ciudad' => $destinoCiudad,
                     'asiento' => $p->asiento ?? null,
-                    'accion_label' => $reserva->estado === 'confirmada' ? 'Check-in / Asientos' : 'Detalles',
-                    'accion_url' => route('asientos.checkin', $reserva->id),
+                    'accion_label' => $accionLabel,
+                    'accion_url' => $accionUrl,
                 ];
             }
         }

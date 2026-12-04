@@ -111,8 +111,8 @@ class PagoController extends Controller
         Request $request,
         Reserva $reserva
     ): RedirectResponse {
-        // No permitir simulaciones fuera del entorno local.
-        abort_unless(app()->environment('local'), 404);
+        // No permitir simulaciones fuera de entornos locales o de prueba.
+        abort_unless(app()->environment(['local', 'testing']), 404);
 
         $this->verificarCliente($reserva);
 

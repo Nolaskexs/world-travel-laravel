@@ -117,10 +117,12 @@ class ReservaServiciosTest extends TestCase
 
         $response->assertOk()
             ->assertSee('Confirma tu reserva de vuelo')
-            ->assertSee('Lima (LIM)')
-            ->assertSee('Tokio (HND)')
+            ->assertSee('Lima')
+            ->assertSee('Tokio')
+            ->assertSee('LIM')
+            ->assertSee('HND')
             ->assertSee('WT-8183')
-            ->assertSee('Confirmar Reserva');
+            ->assertSee('Continuar al pago');
     }
 
     public function test_formulario_de_ofertas_muestra_la_promocion_seleccionada(): void

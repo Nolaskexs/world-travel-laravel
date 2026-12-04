@@ -17,145 +17,117 @@ class AsientoController extends Controller
      * Muestra la interfaz de selección de asientos.
      * Funciona tanto para el Flujo de Compra como para el Check-in desde el Dashboard.
      */
-    public function index(Request $request): View
+    public function index(Request $request): View|RedirectResponse
     {
         $reservaId = $request->query('reserva_id');
         $reserva = null;
         $pasajeros = [];
         $asientosOcupados = ['1A', '2C', '3D', '12A', '14F', '15D', '18J', '22C', '24L', '27H', '30A', '30C', '33F'];
 
-        // CASO A: Check-in de una reserva existente
+        // Si ya existe una reserva, redirigir al flujo dedicado de Check-in (sin cambio de asientos)
         if ($reservaId) {
-            $user = auth()->user();
-            $reserva = Reserva::with(['paquete', 'pasajeros'])->findOrFail($reservaId);
-
-            // Validar autorización: el usuario debe ser dueño de la reserva o admin
-            if ($user && ! $user->esAdmin() && $reserva->user_id !== $user->id) {
-                abort(403, 'No tienes permiso para acceder a esta reserva.');
-            }
-
-            $paquete = $reserva->paquete;
-            $destinoNombre = $paquete ? $paquete->destino : 'Destino';
-            $paisNombre = $paquete ? $paquete->pais : 'Mundo';
-
-            $vuelo = (object) [
-                'id' => $reserva->id,
-                'avion' => 'World Travel',
-                'origen' => 'Lima (LIM)',
-                'destino' => "{$destinoNombre} ({$paisNombre})",
-                'numero' => 'WT-'.str_pad((string) $reserva->id, 4, '0', STR_PAD_LEFT),
-                'precio_base' => 0.00, // En check-in la tarifa base ya fue pagada
-            ];
-
-            // Pasajeros de la reserva real
-            $adultos = 0;
-            $menores = 0;
-            $infantes = 0;
-
-            if ($reserva->pasajeros->isNotEmpty()) {
-                foreach ($reserva->pasajeros as $index => $p) {
-                    $pasajeros[] = [
-                        'id' => $p->id,
-                        'nombre' => $p->nombre,
-                        'codigo' => 'P'.($index + 1),
-                        'asiento' => $p->asiento,
-                    ];
-                }
-                $adultos = count($pasajeros);
-            } else {
-                for ($i = 1; $i <= $reserva->num_pasajeros; $i++) {
-                    $pasajeros[] = [
-                        'id' => null,
-                        'nombre' => "Pasajero $i",
-                        'codigo' => "P$i",
-                        'asiento' => null,
-                    ];
-                }
-                $adultos = $reserva->num_pasajeros;
-            }
-
-            // Asientos ya ocupados por otras reservas en el sistema
-            $asientosEnBD = ReservaPasajero::where('reserva_id', '!=', $reserva->id)
-                ->whereNotNull('asiento')
-                ->pluck('asiento')
-                ->all();
-            $asientosOcupados = array_unique(array_merge($asientosOcupados, $asientosEnBD));
-
-            $baseTotal = 0;
+            return redirect()->route('checkin.show', ['reserva' => $reservaId]);
         }
-        // CASO B: Flujo de compra nuevo (desde search.blade.php o paquete)
-        else {
-            $vueloId = $request->query('vuelo_id');
-            $paqueteId = $request->query('paquete_id');
-            $ofertaId = $request->query('oferta_id');
-            $adultos = max(1, (int) $request->query('adultos', 1));
-            $menores = max(0, (int) $request->query('menores', 0));
-            $infantes = max(0, (int) $request->query('infantes', 0));
-            $fechaViaje = $request->query('fecha_viaje', now()->addDays(7)->format('Y-m-d'));
 
-            $vueloObj = null;
-            if ($vueloId) {
-                $vueloObj = Vuelo::with(['origen', 'destino'])->find($vueloId);
-            }
+        // Flujo de compra nuevo (desde search.blade.php, paquete u oferta)
+        $vueloId = $request->query('vuelo_id');
+        $paqueteId = $request->query('paquete_id');
+        $ofertaId = $request->query('oferta_id');
+        $adultos = max(1, (int) $request->query('adultos', 1));
+        $menores = max(0, (int) $request->query('menores', 0));
+        $infantes = max(0, (int) $request->query('infantes', 0));
+        $fechaViaje = $request->query('fecha_viaje', now()->addDays(7)->format('Y-m-d'));
 
-            $paqueteObj = null;
-            if ($paqueteId) {
-                $paqueteObj = Paquete::find($paqueteId);
-            } elseif ($ofertaId) {
-                $ofertaObj = Oferta::with('paquete')->find($ofertaId);
-                $paqueteObj = $ofertaObj?->paquete;
-            }
-
-            // Prioridad 1: parámetros explícitos enviados desde el buscador/reserva
-            $qOrigin = $request->query('origin');
-            $qDest = $request->query('destination');
-            $qOrigIata = $request->query('origin_iata');
-            $qDestIata = $request->query('destination_iata');
-            $qCodigo = $request->query('codigo_vuelo');
-            $qPrecio = $request->query('precio');
-
-            if (! empty($qOrigin) && ! empty($qDest)) {
-                $origenTexto = ! empty($qOrigIata) ? "{$qOrigin} ({$qOrigIata})" : $qOrigin;
-                $destinoTexto = ! empty($qDestIata) ? "{$qDest} ({$qDestIata})" : $qDest;
-                $codigoVuelo = ! empty($qCodigo) ? $qCodigo : 'WT-8183';
-                $precioBase = $qPrecio ? (float) $qPrecio : 389.00;
-            } elseif ($vueloObj && $vueloObj->origen && $vueloObj->destino) {
-                $origIata = $vueloObj->origen->codigo_iata ?? $vueloObj->origen->iata ?? 'LIM';
-                $destIata = $vueloObj->destino->codigo_iata ?? $vueloObj->destino->iata ?? '';
-                $origenTexto = "{$vueloObj->origen->nombre} ({$origIata})";
-                $destinoTexto = $destIata ? "{$vueloObj->destino->nombre} ({$destIata})" : $vueloObj->destino->nombre;
-                $codigoVuelo = $vueloObj->codigo_vuelo;
-                $precioBase = (float) $vueloObj->precio_adulto;
-            } elseif ($paqueteObj) {
-                $origenTexto = 'Lima (LIM)';
-                $destinoTexto = "{$paqueteObj->destino} ({$paqueteObj->pais})";
-                $codigoVuelo = 'WT-'.($paqueteObj->id + 100);
-                $precioBase = (float) $paqueteObj->precio;
-            } else {
-                $origenTexto = 'Lima (LIM)';
-                $destinoTexto = 'Tokio (HND)';
-                $codigoVuelo = 'WT-8183';
-                $precioBase = 1250.00;
-            }
-
-            $vuelo = (object) [
-                'id' => $vueloId ?: 1,
-                'avion' => 'World Travel',
-                'origen' => $origenTexto,
-                'destino' => $destinoTexto,
-                'numero' => $codigoVuelo,
-                'precio_base' => $precioBase,
-            ];
-
-            for ($i = 1; $i <= $adultos; $i++) {
-                $pasajeros[] = ['id' => null, 'nombre' => "Adulto $i", 'codigo' => "A$i", 'asiento' => null];
-            }
-            for ($i = 1; $i <= $menores; $i++) {
-                $pasajeros[] = ['id' => null, 'nombre' => "Menor $i",  'codigo' => "M$i", 'asiento' => null];
-            }
-
-            $baseTotal = $precioBase * count($pasajeros);
+        $vueloObj = null;
+        if ($vueloId) {
+            $vueloObj = Vuelo::with(['origen', 'destino'])->where('activo', true)->find($vueloId);
         }
+
+        $paqueteObj = null;
+        if ($paqueteId) {
+            $paqueteObj = Paquete::find($paqueteId);
+        } elseif ($ofertaId) {
+            $ofertaObj = Oferta::with('paquete')->find($ofertaId);
+            $paqueteObj = $ofertaObj?->paquete;
+        }
+
+        $qOrigin = $request->query('origin');
+        $qDest = $request->query('destination');
+        $qOrigIata = $request->query('origin_iata');
+        $qDestIata = $request->query('destination_iata');
+        $qCodigo = $request->query('codigo_vuelo');
+        $qAerolinea = $request->query('aerolinea');
+        $qPrecio = $request->query('precio');
+        $qImpuestos = $request->query('impuestos');
+        $qDuracion = $request->query('duracion');
+        $qEscalas = $request->query('escalas');
+        $qHoraSalida = $request->query('hora_salida');
+
+        if ($vueloObj && $vueloObj->origen && $vueloObj->destino) {
+            $origIata = $vueloObj->origen->codigo_iata ?? 'LIM';
+            $destIata = $vueloObj->destino->codigo_iata ?? '';
+            $origenTexto = "{$vueloObj->origen->nombre} ({$origIata})";
+            $destinoTexto = $destIata ? "{$vueloObj->destino->nombre} ({$destIata})" : $vueloObj->destino->nombre;
+            $codigoVuelo = $vueloObj->codigo_vuelo;
+            $aerolinea = $vueloObj->aerolinea;
+            $precioBase = (float) $vueloObj->precio_adulto;
+            $impuestos = (float) $vueloObj->impuestos_tasas;
+            $duracion = $vueloObj->duracion_formateada;
+            $escalas = (int) $vueloObj->cantidad_escalas;
+            $horaSalida = $qHoraSalida ?: $vueloObj->fecha_salida?->format('H:i');
+        } elseif (! empty($qOrigin) && ! empty($qDest)) {
+            $origenTexto = ! empty($qOrigIata) ? "{$qOrigin} ({$qOrigIata})" : $qOrigin;
+            $destinoTexto = ! empty($qDestIata) ? "{$qDest} ({$qDestIata})" : $qDest;
+            $codigoVuelo = ! empty($qCodigo) ? $qCodigo : 'WT-8183';
+            $aerolinea = $qAerolinea ?: 'World Travel Airlines';
+            $precioBase = $qPrecio ? (float) $qPrecio : 389.00;
+            $impuestos = $qImpuestos ? (float) $qImpuestos : 0.0;
+            $duracion = $qDuracion ?: null;
+            $escalas = $qEscalas !== null ? (int) $qEscalas : 0;
+            $horaSalida = $qHoraSalida ?: null;
+        } elseif ($paqueteObj) {
+            $origenTexto = 'Lima (LIM)';
+            $destinoTexto = "{$paqueteObj->destino} ({$paqueteObj->pais})";
+            $codigoVuelo = 'WT-'.($paqueteObj->id + 100);
+            $aerolinea = 'World Travel Airlines';
+            $precioBase = (float) $paqueteObj->precio;
+            $impuestos = 0.0;
+            $duracion = null;
+            $escalas = 0;
+            $horaSalida = null;
+        } else {
+            $origenTexto = 'Lima (LIM)';
+            $destinoTexto = 'Tokio (HND)';
+            $codigoVuelo = 'WT-8183';
+            $aerolinea = 'World Travel Airlines';
+            $precioBase = 1250.00;
+            $impuestos = 0.0;
+            $duracion = null;
+            $escalas = 0;
+            $horaSalida = null;
+        }
+
+        $vuelo = (object) [
+            'id' => $vueloObj?->id,
+            'avion' => $aerolinea,
+            'origen' => $origenTexto,
+            'destino' => $destinoTexto,
+            'numero' => $codigoVuelo,
+            'precio_base' => $precioBase,
+            'impuestos' => $impuestos,
+            'duracion' => $duracion,
+            'escalas' => $escalas,
+            'hora_salida' => $horaSalida,
+        ];
+
+        for ($i = 1; $i <= $adultos; $i++) {
+            $pasajeros[] = ['id' => null, 'nombre' => "Adulto $i", 'codigo' => "A$i", 'asiento' => null];
+        }
+        for ($i = 1; $i <= $menores; $i++) {
+            $pasajeros[] = ['id' => null, 'nombre' => "Menor $i",  'codigo' => "M$i", 'asiento' => null];
+        }
+
+        $baseTotal = $precioBase * count($pasajeros);
 
         $tarifas = ['xl' => 35, 'biz' => 120];
         $moneda = 'USD';
@@ -220,6 +192,12 @@ class AsientoController extends Controller
         }
 
         // ACCIÓN 2: Continuar al paso final de Confirmación y Pago
+        $omitir = $request->boolean('omitir');
+        if ($omitir) {
+            $asientosStr = '';
+        }
+        $conTarifaAsientos = (! $omitir && $asientosStr !== '') ? '1' : null;
+
         $paqueteId = $request->input('paquete_id');
         $ofertaId = $request->input('oferta_id');
 
@@ -230,9 +208,10 @@ class AsientoController extends Controller
                 'fecha_viaje' => $request->input('fecha_viaje'),
                 'num_pasajeros' => $request->input('num_pasajeros', count($asientos) ?: 1),
                 'asientos' => $asientosStr,
+                'con_tarifa_asientos' => $conTarifaAsientos,
             ];
 
-            return redirect()->route('reservas.confirmar.ofertas', array_filter($params));
+            return redirect()->route('reservas.confirmar.ofertas', array_filter($params, fn ($v) => $v !== null && $v !== ''));
         }
 
         // Los paquetes conservan su ruta original de confirmación.
@@ -243,9 +222,10 @@ class AsientoController extends Controller
                 'fecha_viaje' => $request->input('fecha_viaje'),
                 'num_pasajeros' => $request->input('num_pasajeros', count($asientos) ?: 1),
                 'asientos' => $asientosStr,
+                'con_tarifa_asientos' => $conTarifaAsientos,
             ];
 
-            return redirect()->route('reservas.confirmar', array_filter($params));
+            return redirect()->route('reservas.confirmar', array_filter($params, fn ($v) => $v !== null && $v !== ''));
         }
 
         // Los vuelos independientes continúan en su propio formulario.
@@ -256,12 +236,21 @@ class AsientoController extends Controller
             'origin_iata' => $request->input('origin_iata'),
             'destination_iata' => $request->input('destination_iata'),
             'codigo_vuelo' => $request->input('codigo_vuelo'),
+            'aerolinea' => $request->input('aerolinea'),
             'precio' => $request->input('precio'),
+            'impuestos' => $request->input('impuestos'),
+            'precio_menor' => $request->input('precio_menor'),
+            'precio_infante' => $request->input('precio_infante'),
+            'duracion' => $request->input('duracion'),
+            'escalas' => $request->input('escalas'),
+            'hora_salida' => $request->input('hora_salida'),
             'fecha_viaje' => $request->input('fecha_viaje'),
             'adultos' => $request->input('adultos'),
             'menores' => $request->input('menores'),
+            'infantes' => $request->input('infantes'),
             'num_pasajeros' => $request->input('num_pasajeros', count($asientos) ?: 1),
             'asientos' => $asientosStr,
+            'con_tarifa_asientos' => $conTarifaAsientos,
         ];
 
         $params = array_filter($params, fn ($valor) => $valor !== null && $valor !== '');

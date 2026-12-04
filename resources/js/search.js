@@ -185,8 +185,13 @@
 
         return {
           id,
+          vueloDbId: v.vuelo_db_id ?? null,
+          code: v.codigo_vuelo || "",
+          fechaSalida: v.fecha_salida || "",
           air: v.aerolinea,
           price: Math.round(v.precio_adulto),
+          precioMenor: Number(v.precio_menor ?? Math.round(v.precio_adulto * 0.8)),
+          precioInfante: Number(v.precio_infante ?? Math.round(v.precio_adulto * 0.1)),
           tax: Math.round(v.impuestos_tasas),
           stops: v.cantidad_escalas,
           carry: v.incluye_equipaje_mano ? 1 : 0,
@@ -302,6 +307,39 @@
   };
 
 //Card HTML: muestra la tarjeta de cada vuelo, con los horarios seleccionados y el precio final. Los badges se muestran solo si el vuelo es el más barato o la mejor opción.
+  const buildReserveHref = (f) => {
+    const fOrigName = (f.origen && f.origen.nombre) ? f.origen.nombre : (origName || 'Lima');
+    const fDestName = (f.destino && f.destino.nombre) ? f.destino.nombre : (destName || 'Tokio');
+    const fOrigIata = (f.origen && f.origen.codigo_iata) ? f.origen.codigo_iata : (origIata || 'LIM');
+    const fDestIata = (f.destino && f.destino.codigo_iata) ? f.destino.codigo_iata : (destIata || 'HND');
+    const fSel = f.out && f.out.opts ? f.out.opts[f.out.sel] : null;
+    const fDepTime = fSel ? hm(fSel.dep) : '';
+    const fDur = f.duracion_formateada || (fSel ? dur(fSel.d) : '');
+    const fCode = f.code || ((f.out && f.out.num) ? f.out.num : `WT-${1000 + f.id}`);
+
+    const q = new URLSearchParams({
+      vuelo_id: f.vueloDbId ? String(f.vueloDbId) : '',
+      origin: fOrigName,
+      destination: fDestName,
+      origin_iata: fOrigIata,
+      destination_iata: fDestIata,
+      codigo_vuelo: fCode,
+      aerolinea: f.air || 'World Travel Airlines',
+      precio: String(f.price || 0),
+      impuestos: String(f.tax || 0),
+      precio_menor: String(f.precioMenor ?? f.price ?? 0),
+      precio_infante: String(f.precioInfante ?? 0),
+      duracion: fDur,
+      escalas: String(f.stops ?? 0),
+      hora_salida: fDepTime,
+      adultos: String(params.adults || 1),
+      menores: String(params.kids || 0),
+      infantes: String(params.infants || 0),
+      fecha_viaje: params.start || startDateStr || '',
+    });
+    return `/asientos?${q.toString()}`;
+  };
+
   const cardHTML = (f, tags) => `
     <article class="fcard" data-id="${f.id}">
       <div>
@@ -326,7 +364,7 @@
           <span>Precio final</span>
           <span>${money(total(f) * paxCount)}</span>
         </p>
-        <a class="btn-dark" href="/asientos?vuelo_id=${f.id || ''}&origin=${encodeURIComponent(origName || 'Lima')}&destination=${encodeURIComponent(destName || 'Tokio')}&origin_iata=${encodeURIComponent(origIata || 'LIM')}&destination_iata=${encodeURIComponent(destIata || 'HND')}&codigo_vuelo=${encodeURIComponent(f.code || (f.out && f.out.num) || 'WT-8183')}&precio=${encodeURIComponent(f.price || 0)}&adultos=${encodeURIComponent(params.adults || 1)}&menores=${encodeURIComponent(params.kids || 0)}&fecha_viaje=${encodeURIComponent(params.start || startDateStr || '')}">Reservar vuelo y elegir asientos</a>
+        <a class="btn-dark" data-reserve-link href="${buildReserveHref(f)}">Reservar vuelo y elegir asientos</a>
       </div>
     </article>`;
 
@@ -592,13 +630,16 @@
     }
   });
 
-  list.addEventListener("change", (e) => { // al elegir otro horario se actualiza la fila visible
+  list.addEventListener("change", (e) => { // al elegir otro horario se actualiza la fila visible y el enlace de reserva
     if (e.target.type !== "radio") return;
+    const cardEl = e.target.closest(".fcard");
     const leg = e.target.closest(".leg"),
-      f = FL[+e.target.closest(".fcard").dataset.id],
+      f = FL[+cardEl.dataset.id],
       L = f[leg.dataset.leg];
     L.sel = +e.target.value;
     $("[data-main]", leg).innerHTML = rowInner(L.opts[L.sel], f);
+    const reserveLink = $("[data-reserve-link]", cardEl);
+    if (reserveLink) reserveLink.href = buildReserveHref(f);
   });
 
   /* ---------- Modal de itinerario ---------- */

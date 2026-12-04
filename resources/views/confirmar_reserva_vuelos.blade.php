@@ -9,6 +9,18 @@
 
     <x-checkout-estilos />
 
+    @php
+        $fechaViajeTexto = $fechaViaje
+            ? \Illuminate\Support\Carbon::parse($fechaViaje)->translatedFormat('d M Y')
+            : 'Por definir';
+        $horaSalidaTexto = ! empty($horaSalida) ? $horaSalida : '--:--';
+        $escalasTexto = ((int) ($escalas ?? 0)) === 0
+            ? 'Directo'
+            : ((int) $escalas === 1 ? '1 escala' : ((int) $escalas . ' escalas'));
+        $subtotalBase = ($precioAdulto * $adultos) + ($precioMenor * $menores) + ($precioInfante * $infantes);
+        $impuestosTotal = $impuestos * max(1, $adultos + $menores);
+    @endphp
+
     <main class="wt-checkout">
         <div class="checkout-container">
 
@@ -23,22 +35,31 @@
                     'origin_iata' => $origenIata,
                     'destination_iata' => $destinoIata,
                     'codigo_vuelo' => $codigoVuelo,
+                    'aerolinea' => $aerolinea,
                     'precio' => $precioAdulto,
+                    'impuestos' => $impuestos,
+                    'precio_menor' => $precioMenor,
+                    'precio_infante' => $precioInfante,
+                    'duracion' => $duracion,
+                    'escalas' => $escalas,
+                    'hora_salida' => $horaSalida,
                     'fecha_viaje' => $fechaViaje,
                     'adultos' => $adultos,
                     'menores' => $menores,
-                ])) }}"
+                    'infantes' => $infantes,
+                    'asientos' => $asientos,
+                    'con_tarifa_asientos' => $conTarifaAsientos ? 1 : null,
+                ], fn ($v) => $v !== null && $v !== '')) }}"
             />
 
             <div class="checkout-grid">
-
                 <x-checkout-datos-titular
                     action="{{ route('reservas.vuelos.store') }}"
                     :user="$user"
-                    titulo="Información del pasajero titular"
-                    descripcion="Ingresa los datos del pasajero responsable de este vuelo."
-                    documentoLabel="Tipo y número de documento"
-                    nota="No se realizará ningún cobro. La reserva quedará registrada en la base de datos de World Travel con estado Pendiente."
+                    titulo="Información del pasajero principal"
+                    descripcion="Ingresa los datos del responsable de la reserva del vuelo."
+                    boton="Continuar al pago"
+                    nota="Al continuar, la reserva se registrará y pasarás al pago. El cargo por asientos solo se aplica si seleccionaste asientos con tarifa."
                 >
                     <x-slot:hidden>
                         <input type="hidden" name="vuelo_id" value="{{ $vuelo->id ?? '' }}">
@@ -47,34 +68,31 @@
                         <input type="hidden" name="origin_iata" value="{{ $origenIata }}">
                         <input type="hidden" name="destination_iata" value="{{ $destinoIata }}">
                         <input type="hidden" name="codigo_vuelo" value="{{ $codigoVuelo }}">
+                        <input type="hidden" name="aerolinea" value="{{ $aerolinea }}">
+                        <input type="hidden" name="duracion" value="{{ $duracion }}">
+                        <input type="hidden" name="escalas" value="{{ $escalas }}">
+                        <input type="hidden" name="hora_salida" value="{{ $horaSalida }}">
                         <input type="hidden" name="precio_adulto" value="{{ $precioAdulto }}">
+                        <input type="hidden" name="precio_menor" value="{{ $precioMenor }}">
+                        <input type="hidden" name="precio_infante" value="{{ $precioInfante }}">
                         <input type="hidden" name="impuestos" value="{{ $impuestos }}">
                         <input type="hidden" name="fecha_viaje" value="{{ $fechaViaje }}">
-                        <input type="hidden" name="asientos" value="{{ old('asientos', $asientos) }}">
                         <input type="hidden" name="adultos" value="{{ $adultos }}">
                         <input type="hidden" name="menores" value="{{ $menores }}">
                         <input type="hidden" name="infantes" value="{{ $infantes }}">
+                        <input type="hidden" name="num_pasajeros" value="{{ $numPasajeros }}">
+                        <input type="hidden" name="asientos" value="{{ $asientos }}">
+                        <input type="hidden" name="con_tarifa_asientos" value="{{ $conTarifaAsientos ? 1 : 0 }}">
                     </x-slot:hidden>
 
                     <x-slot:extra>
                         <div class="checkout-campo">
-                            <label for="tipoDocumento">Tipo de documento *</label>
-                            <select name="tipo_documento" id="tipoDocumento">
-                                <option value="DNI" {{ old('tipo_documento', 'DNI') === 'DNI' ? 'selected' : '' }}>DNI</option>
-                                <option value="Pasaporte" {{ old('tipo_documento') === 'Pasaporte' ? 'selected' : '' }}>Pasaporte</option>
+                            <label for="tipoDocumentoVuelo">Tipo de documento *</label>
+                            <select name="tipo_documento" id="tipoDocumentoVuelo">
+                                <option value="DNI" @selected(old('tipo_documento', 'DNI') === 'DNI')>DNI</option>
+                                <option value="Pasaporte" @selected(old('tipo_documento') === 'Pasaporte')>Pasaporte</option>
+                                <option value="CE" @selected(old('tipo_documento') === 'CE')>Carné de extranjería</option>
                             </select>
-                        </div>
-
-                        <div class="checkout-campo">
-                            <label for="comentariosViajero">
-                                Solicitudes especiales
-                                <span class="opcional">(Opcional)</span>
-                            </label>
-                            <textarea id="comentariosViajero"
-                                      name="comentarios"
-                                      rows="3"
-                                      maxlength="500"
-                                      placeholder="Requerimientos de equipaje, asistencia o comidas especiales..."></textarea>
                         </div>
                     </x-slot:extra>
                 </x-checkout-datos-titular>
@@ -84,95 +102,60 @@
                         <span class="checkout-numero">02</span>
                         <div>
                             <h2>Resumen del vuelo</h2>
-                            <p>Ruta, tarifa y cotización</p>
+                            <p>Verifica la información antes de continuar al pago</p>
                         </div>
                     </div>
 
                     <div class="checkout-servicio">
-                        <strong>{{ $codigoVuelo }} · {{ $vuelo->aerolinea ?? 'World Travel' }}</strong>
-                        {{ $origen }} ({{ $origenIata }}) &rarr; {{ $destino }} ({{ $destinoIata }})
+                        <strong>{{ $codigoVuelo }} · {{ $origen }} ({{ $origenIata }}) → {{ $destino }} ({{ $destinoIata }})</strong>
+                        {{ $aerolinea }} · {{ $duracion }} · {{ $escalasTexto }}
                     </div>
 
                     <div class="checkout-detalle">
-                        <h3>{{ $origenIata }} &rarr; {{ $destinoIata }}</h3>
-                        <p>Salida: {{ \Carbon\Carbon::parse($fechaViaje)->format('d/m/Y') }}</p>
-                    </div>
-
-                    <div class="checkout-fila">
-                        <span>Duración estimada</span>
-                        <strong>{{ $vuelo->duracion_formateada ?? 'Por definir' }}</strong>
-                    </div>
-
-                    <div class="checkout-fila">
-                        <span>Escalas</span>
-                        <strong>{{ $vuelo->cantidad_escalas ?? 0 }}</strong>
-                    </div>
-
-                    @if (!empty($asientos))
-                        <div class="checkout-fila" style="background: #eff6ff; border: 1px solid #bfdbfe; padding: 9px 12px; border-radius: 8px; margin: 8px 0;">
-                            <span style="color: #1e40af; font-weight: 600;">Asientos seleccionados</span>
-                            <strong style="color: #1d4ed8; font-size: 14px;">{{ $asientos }}</strong>
-                        </div>
-                    @else
-                        <div style="margin: 8px 0; text-align: right;">
-                            <a href="{{ route('asientos.index', array_filter([
-                                'vuelo_id' => $vuelo->id ?? null,
-                                'origin' => $origen,
-                                'destination' => $destino,
-                                'origin_iata' => $origenIata,
-                                'destination_iata' => $destinoIata,
-                                'codigo_vuelo' => $codigoVuelo,
-                                'precio' => $precioAdulto,
-                                'fecha_viaje' => $fechaViaje,
-                                'adultos' => $adultos,
-                                'menores' => $menores,
-                            ])) }}"
-                               class="checkout-enlace">
-                                Seleccionar asientos en el mapa &rarr;
-                            </a>
-                        </div>
-                    @endif
-
-                    <div class="checkout-fila">
-                        <span>Adultos ({{ $adultos }} × US$ {{ number_format($precioAdulto, 2) }})</span>
-                        <strong>US$ {{ number_format($precioAdulto * $adultos, 2) }}</strong>
-                    </div>
-
-                    @if ($menores > 0)
                         <div class="checkout-fila">
-                            <span>Menores ({{ $menores }} × US$ {{ number_format($precioMenor, 2) }})</span>
-                            <strong>US$ {{ number_format($precioMenor * $menores, 2) }}</strong>
+                            <span>Fecha de salida</span>
+                            <strong>{{ $fechaViajeTexto }}</strong>
                         </div>
-                    @endif
-
-                    @if ($infantes > 0)
                         <div class="checkout-fila">
-                            <span>Infantes ({{ $infantes }} × US$ {{ number_format($precioInfante, 2) }})</span>
-                            <strong>US$ {{ number_format($precioInfante * $infantes, 2) }}</strong>
+                            <span>Hora de salida</span>
+                            <strong>{{ $horaSalidaTexto }}</strong>
                         </div>
-                    @endif
+                        <div class="checkout-fila">
+                            <span>Pasajeros</span>
+                            <strong>{{ $adultos }} adulto(s){{ $menores > 0 ? ', '.$menores.' menor(es)' : '' }}{{ $infantes > 0 ? ', '.$infantes.' infante(s)' : '' }}</strong>
+                        </div>
+                        <div class="checkout-fila">
+                            <span>Asientos</span>
+                            <strong>{{ $asientos ?: 'Por asignar' }}</strong>
+                        </div>
+                        <div class="checkout-fila">
+                            <span>Tarifa base</span>
+                            <strong>US$ {{ number_format($subtotalBase, 2) }}</strong>
+                        </div>
+                        @if ($impuestosTotal > 0)
+                            <div class="checkout-fila">
+                                <span>Impuestos y tasas</span>
+                                <strong>US$ {{ number_format($impuestosTotal, 2) }}</strong>
+                            </div>
+                        @endif
+                        @if ($conTarifaAsientos && $cargoAsientos > 0)
+                            <div class="checkout-fila">
+                                <span>Cargo por asientos</span>
+                                <strong>US$ {{ number_format($cargoAsientos, 2) }}</strong>
+                            </div>
+                        @endif
 
-                    <div class="checkout-fila">
-                        <span>Impuestos y tasas</span>
-                        <strong>US$ {{ number_format($impuestos * $numPasajeros, 2) }}</strong>
+                        <div class="checkout-total">
+                            <span>Total estimado</span>
+                            <strong>US$ {{ number_format($totalEstimado, 2) }}</strong>
+                        </div>
+
+                        <p class="checkout-aclaracion">
+                            El total corresponde a la selección actual del vuelo. El cargo por asientos solo se aplica cuando seleccionaste asientos con tarifa.
+                        </p>
                     </div>
-
-                    <div class="checkout-fila">
-                        <span>Total de pasajeros</span>
-                        <strong>{{ $numPasajeros }}</strong>
-                    </div>
-
-                    <div class="checkout-total">
-                        <span>Total estimado</span>
-                        <strong>US$ {{ number_format($totalEstimado, 2) }}</strong>
-                    </div>
-
-                    <p class="checkout-aclaracion">
-                        Tarifas expresadas en USD. Los asientos elegidos se conservan en la reserva.
-                    </p>
                 </aside>
             </div>
-
         </div>
     </main>
 </x-layout>

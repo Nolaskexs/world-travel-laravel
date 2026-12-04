@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Models\Reserva;
 use Illuminate\Database\Query\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -314,6 +315,34 @@ class ReservaController extends Controller
             ->with(
                 'success',
                 'Estado de la reserva actualizado correctamente.'
+            );
+    }
+
+    /**
+     * Activa/desactiva el modo demo de check-in para una reserva (solo exposicion/local-testing).
+     */
+    public function toggleCheckinDemo(int $reserva): RedirectResponse
+    {
+        $reservaModel = Reserva::query()->findOrFail($reserva);
+
+        if (! $reservaModel->incluyeVuelo()) {
+            return redirect()
+                ->route('admin.reservas.show', $reserva)
+                ->with('success', 'Esta reserva no incluye vuelos; el check-in demo no aplica.');
+        }
+
+        $nuevoEstado = ! (bool) $reservaModel->checkin_demo_habilitado;
+        $reservaModel->forceFill([
+            'checkin_demo_habilitado' => $nuevoEstado,
+        ])->save();
+
+        return redirect()
+            ->route('admin.reservas.show', $reserva)
+            ->with(
+                'success',
+                $nuevoEstado
+                    ? 'Modo demo de check-in habilitado para esta reserva.'
+                    : 'Modo demo de check-in deshabilitado para esta reserva.'
             );
     }
 }

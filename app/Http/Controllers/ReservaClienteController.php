@@ -20,34 +20,37 @@ class ReservaClienteController extends Controller
     /**
      * Mostrar el formulario del proceso de reserva de paquetes (Checkout).
      */
-    public function create(Request $request): View
+    public function create(Request $request): View|RedirectResponse
     {
-        $paquetes = Paquete::where('activo', true)->orderBy('titulo')->get();
-
         $paqueteId = $request->query('paquete_id');
-        $paqueteSeleccionado = $paqueteId
-            ? $paquetes->firstWhere('id', (int) $paqueteId)
-            : null;
-
-        // Si no se especificó o no se encontró, tomar el primer paquete disponible
-        if (! $paqueteSeleccionado) {
-            $paqueteSeleccionado = $paquetes->first();
+        if (empty($paqueteId)) {
+            return redirect()
+                ->route('paquetes')
+                ->with('info', 'Selecciona un paquete turístico del catálogo para iniciar tu reserva.');
         }
 
-        $fechaViaje = $request->query('fecha_viaje', $request->query('salida', now()->addDays(14)->format('Y-m-d')));
-        $numPasajeros = max(1, (int) $request->query('num_pasajeros', $request->query('adults', 1)));
+        $paqueteSeleccionado = Paquete::where('activo', true)
+            ->findOrFail((int) $paqueteId);
+
+        $fechaViaje = (string) $request->query('fecha_viaje', $request->query('salida', now()->addDays(14)->format('Y-m-d')));
+        $numPasajeros = min(10, max(1, (int) $request->query('num_pasajeros', $request->query('adults', 1))));
         $asientos = (string) $request->query('asientos', '');
-        $precioUnitario = (float) ($paqueteSeleccionado?->precio ?? 350.00);
-        $totalEstimado = (float) $request->query('total', $precioUnitario * $numPasajeros);
+        $conTarifaAsientos = $request->boolean('con_tarifa_asientos') && $paqueteSeleccionado->incluye_vuelo;
+        $cargoAsientos = $conTarifaAsientos ? $this->calcularCargoAsientos($asientos) : 0.0;
+
+        $precioUnitario = (float) $paqueteSeleccionado->precio;
+        $totalEstimado = round(($precioUnitario * $numPasajeros) + $cargoAsientos, 2);
 
         $user = Auth::user();
 
         return view('confirmar_reserva_paquetes', compact(
-            'paquetes',
             'paqueteSeleccionado',
             'fechaViaje',
             'numPasajeros',
             'asientos',
+            'conTarifaAsientos',
+            'cargoAsientos',
+            'precioUnitario',
             'totalEstimado',
             'user'
         ));
@@ -58,17 +61,6 @@ class ReservaClienteController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        $validated = $request->validate([
-            'nombre' => 'required|string|min:3|max:100',
-            'email' => 'required|email|max:150',
-            'telefono' => 'nullable|string|max:30',
-            'documento' => 'required|string|min:4|max:30',
-            'paquete_id' => 'required|exists:paquetes,id',
-            'fecha_viaje' => 'required|date',
-            'num_pasajeros' => 'required|integer|min:1|max:10',
-            'total' => 'required|numeric|min:0',
-        ]);
-
         if (! Auth::check()) {
             return redirect()->route('login')
                 ->with('error', 'Debes iniciar sesión para reservar.');
@@ -82,71 +74,149 @@ class ReservaClienteController extends Controller
                 ->withInput();
         }
 
+        $numPasajerosInput = (int) $request->input('num_pasajeros', 1);
+        $requiereAcompanantes = $numPasajerosInput > 1
+            && ($request->boolean('validar_acompanantes') || $request->has('acompanantes'));
+
+        $rules = [
+            'nombre' => 'required|string|min:3|max:100',
+            'email' => 'required|email|max:150',
+            'telefono' => 'nullable|string|max:30',
+            'documento' => 'required|string|min:4|max:30',
+            'tipo_documento' => 'nullable|in:DNI,Pasaporte,CE',
+            'paquete_id' => 'required|exists:paquetes,id',
+            'fecha_viaje' => 'required|date',
+            'num_pasajeros' => 'required|integer|min:1|max:10',
+            'comentarios' => 'nullable|string|max:500',
+            'asientos' => 'nullable|string|max:255',
+            'con_tarifa_asientos' => 'nullable|boolean',
+        ];
+
+        if ($requiereAcompanantes) {
+            $esperados = $numPasajerosInput - 1;
+            $rules['acompanantes'] = "required|array|size:{$esperados}";
+            $rules['acompanantes.*.nombre'] = 'required|string|min:3|max:100';
+            $rules['acompanantes.*.documento'] = 'required|string|min:4|max:30';
+            $rules['acompanantes.*.tipo_documento'] = 'nullable|in:DNI,Pasaporte,CE';
+        }
+
+        $validated = $request->validate($rules, [
+            'acompanantes.required' => 'Debes completar los datos de todos los acompañantes.',
+            'acompanantes.size' => 'La cantidad de acompañantes no coincide con el número de viajeros seleccionado.',
+            'acompanantes.*.nombre.required' => 'Ingresa el nombre completo de cada pasajero acompañante.',
+            'acompanantes.*.nombre.min' => 'El nombre de cada acompañante debe tener al menos 3 caracteres.',
+            'acompanantes.*.documento.required' => 'Ingresa el documento de identidad de cada pasajero acompañante.',
+            'acompanantes.*.documento.min' => 'El documento de cada acompañante debe tener al menos 4 caracteres.',
+        ]);
+
         $userId = Auth::id();
+        $numPasajeros = (int) $validated['num_pasajeros'];
 
         $paquete = Paquete::where('activo', true)
             ->findOrFail($validated['paquete_id']);
 
-        $totalCalculado = (
-            (int) round(((float) $paquete->precio) * 100)
-            * (int) $validated['num_pasajeros']
-        ) / 100;
+        $asientosInput = (string) ($validated['asientos'] ?? $request->input('asientos', ''));
+        $conTarifaAsientos = $request->boolean('con_tarifa_asientos') && $paquete->incluye_vuelo;
+        $cargoAsientos = $conTarifaAsientos ? $this->calcularCargoAsientos($asientosInput) : 0.0;
 
-        // 1. Guardar en la tabla reservas
-        $reserva = Reserva::create([
-            'user_id' => $userId,
-            'paquete_id' => $validated['paquete_id'],
-            'tipo_servicio' => 'paquete',
-            'fecha_viaje' => $validated['fecha_viaje'],
-            'num_pasajeros' => $validated['num_pasajeros'],
-            'total' => $totalCalculado,
-            'estado' => 'pendiente',
-        ]);
+        $totalCalculado = round(
+            (((int) round(((float) $paquete->precio) * 100) * $numPasajeros) / 100) + $cargoAsientos,
+            2
+        );
 
-        // Procesar asientos si fueron seleccionados en el mapa del avión
-        $asientosInput = $request->input('asientos', '');
-        $asientosLista = [];
-        if (! empty($asientosInput)) {
-            $asientosLista = array_values(array_filter(array_map('trim', explode(',', (string) $asientosInput))));
-        }
+        [$reserva, $asientosTexto] = DB::transaction(function () use (
+            $userId,
+            $paquete,
+            $validated,
+            $numPasajeros,
+            $totalCalculado,
+            $asientosInput,
+            $cargoAsientos
+        ): array {
+            $asientosLista = [];
+            if (! empty($asientosInput)) {
+                $asientosLista = array_values(array_filter(array_map('trim', explode(',', $asientosInput))));
+            }
 
-        // Si no se eligieron suficientes asientos en el mapa, auto-asignar asientos reales disponibles
-        if (count($asientosLista) < (int) $validated['num_pasajeros']) {
-            $asientosOcupados = ReservaPasajero::whereNotNull('asiento')->where('asiento', '!=', '')->pluck('asiento')->all();
-            $filas = range(10, 35);
-            $letras = ['A', 'B', 'C', 'D', 'E', 'F'];
-            foreach ($filas as $fila) {
-                foreach ($letras as $letra) {
-                    $codigo = $fila.$letra;
-                    if (! in_array($codigo, $asientosOcupados, true) && ! in_array($codigo, $asientosLista, true)) {
-                        $asientosLista[] = $codigo;
-                        if (count($asientosLista) >= (int) $validated['num_pasajeros']) {
-                            break 2;
+            // Si no se eligieron suficientes asientos en el mapa, auto-asignar asientos reales disponibles
+            if (count($asientosLista) < $numPasajeros) {
+                $asientosOcupados = ReservaPasajero::whereNotNull('asiento')->where('asiento', '!=', '')->pluck('asiento')->all();
+                $filas = range(10, 35);
+                $letras = ['A', 'B', 'C', 'D', 'E', 'F'];
+                foreach ($filas as $fila) {
+                    foreach ($letras as $letra) {
+                        $codigo = $fila.$letra;
+                        if (! in_array($codigo, $asientosOcupados, true) && ! in_array($codigo, $asientosLista, true)) {
+                            $asientosLista[] = $codigo;
+                            if (count($asientosLista) >= $numPasajeros) {
+                                break 2;
+                            }
                         }
                     }
                 }
             }
-        }
 
-        // 2. Guardar en la tabla reserva_pasajeros (Pasajero titular)
-        ReservaPasajero::create([
-            'reserva_id' => $reserva->id,
-            'nombre' => $validated['nombre'],
-            'documento' => $validated['documento'],
-            'asiento' => $asientosLista[0] ?? '14A',
-        ]);
+            $asientosTexto = implode(', ', array_slice($asientosLista, 0, $numPasajeros));
 
-        // Pasajeros acompañantes si num_pasajeros > 1
-        for ($i = 2; $i <= $validated['num_pasajeros']; $i++) {
+            $reserva = Reserva::create([
+                'user_id' => $userId,
+                'paquete_id' => $paquete->id,
+                'tipo_servicio' => 'paquete',
+                'fecha_viaje' => $validated['fecha_viaje'],
+                'moneda' => $paquete->moneda ?: 'USD',
+                'cotizacion' => $paquete->precio,
+                'num_pasajeros' => $numPasajeros,
+                'total' => $totalCalculado,
+                'detalle_servicio' => $paquete->titulo,
+                'detalle_snapshot' => [
+                    'titulo' => $paquete->titulo,
+                    'destino' => $paquete->destino,
+                    'pais' => $paquete->pais,
+                    'duracion_dias' => $paquete->duracion_dias,
+                    'incluye_hotel' => (bool) $paquete->incluye_hotel,
+                    'incluye_vuelo' => (bool) $paquete->incluye_vuelo,
+                    'incluye_tour' => (bool) $paquete->incluye_tour,
+                    'precio_unitario' => (float) $paquete->precio,
+                    'cargo_asientos' => $cargoAsientos,
+                    'comentarios' => $validated['comentarios'] ?? null,
+                    'contacto' => [
+                        'nombre' => $validated['nombre'],
+                        'email' => $validated['email'],
+                        'telefono' => $validated['telefono'] ?? null,
+                        'documento' => $validated['documento'],
+                    ],
+                ],
+                'asientos' => $asientosTexto !== '' ? $asientosTexto : null,
+                'estado' => 'pendiente',
+                'checkin_estado' => 'pendiente',
+            ]);
+
+            // Pasajero titular (responsable de la reserva)
             ReservaPasajero::create([
                 'reserva_id' => $reserva->id,
-                'nombre' => "Pasajero acompañante {$i} ({$validated['nombre']})",
-                'documento' => 'DNI-'.rand(10000000, 99999999),
-                'asiento' => $asientosLista[$i - 1] ?? ('14'.chr(64 + $i)),
+                'es_titular' => true,
+                'nombre' => $validated['nombre'],
+                'documento' => $validated['documento'],
+                'tipo_documento' => $validated['tipo_documento'] ?? 'DNI',
+                'asiento' => $asientosLista[0] ?? '14A',
             ]);
-        }
 
-        $asientosTexto = implode(', ', array_slice($asientosLista, 0, (int) $validated['num_pasajeros']));
+            // Pasajeros acompañantes reales (cuando num_pasajeros > 1)
+            $acompanantes = array_values($validated['acompanantes'] ?? []);
+            for ($i = 2; $i <= $numPasajeros; $i++) {
+                $acomp = $acompanantes[$i - 2] ?? null;
+                ReservaPasajero::create([
+                    'reserva_id' => $reserva->id,
+                    'es_titular' => false,
+                    'nombre' => is_array($acomp) ? trim((string) $acomp['nombre']) : "Pasajero acompañante {$i} ({$validated['nombre']})",
+                    'documento' => is_array($acomp) ? trim((string) $acomp['documento']) : 'DNI-'.rand(10000000, 99999999),
+                    'tipo_documento' => is_array($acomp) ? ($acomp['tipo_documento'] ?? 'DNI') : 'DNI',
+                    'asiento' => $asientosLista[$i - 1] ?? ('14'.chr(64 + $i)),
+                ]);
+            }
+
+            return [$reserva, $asientosTexto];
+        });
 
         if (Auth::user()?->esAdmin()) {
             return redirect()
@@ -160,6 +230,42 @@ class ReservaClienteController extends Controller
                 'success',
                 "Reserva #{$reserva->id} registrada correctamente. Asientos asignados: {$asientosTexto}. Continúa con el pago."
             );
+    }
+
+    /**
+     * Detalle completo de una reserva en el panel del cliente.
+     */
+    public function show(Reserva $reserva): View
+    {
+        $user = Auth::user();
+
+        abort_unless(
+            $user && ($user->esAdmin() || (int) $reserva->user_id === (int) $user->id),
+            403
+        );
+
+        $reserva->loadMissing([
+            'paquete',
+            'oferta.paquete',
+            'alojamiento',
+            'vuelo.origen',
+            'vuelo.destino',
+            'vuelo.escalas.origen',
+            'vuelo.escalas.llegada',
+            'pasajeros',
+            'pagos',
+        ]);
+
+        $elegibilidad = $reserva->evaluarElegibilidadCheckin();
+        $tramos = $reserva->obtenerVuelosCheckin();
+        $pagoAprobado = $reserva->pagoAprobado();
+
+        return view('reservas.detalle', compact(
+            'reserva',
+            'elegibilidad',
+            'tramos',
+            'pagoAprobado'
+        ));
     }
 
     /*
@@ -282,37 +388,57 @@ class ReservaClienteController extends Controller
             'origin_iata' => ['nullable', 'string', 'max:10'],
             'destination_iata' => ['nullable', 'string', 'max:10'],
             'codigo_vuelo' => ['nullable', 'string', 'max:30'],
+            'aerolinea' => ['nullable', 'string', 'max:80'],
+            'duracion' => ['nullable', 'string', 'max:40'],
+            'escalas' => ['nullable', 'integer', 'min:0', 'max:5'],
+            'hora_salida' => ['nullable', 'string', 'max:10'],
             'precio' => ['nullable', 'numeric', 'min:0'],
+            'precio_menor' => ['nullable', 'numeric', 'min:0'],
+            'precio_infante' => ['nullable', 'numeric', 'min:0'],
             'impuestos' => ['nullable', 'numeric', 'min:0'],
             'fecha_viaje' => ['nullable', 'date'],
             'adultos' => ['nullable', 'integer', 'min:0', 'max:9'],
             'menores' => ['nullable', 'integer', 'min:0', 'max:9'],
             'infantes' => ['nullable', 'integer', 'min:0', 'max:9'],
             'asientos' => ['nullable', 'string', 'max:255'],
+            'con_tarifa_asientos' => ['nullable', 'boolean'],
         ]);
 
         $vuelo = ! empty($filtros['vuelo_id'])
-            ? Vuelo::with(['origen', 'destino', 'escalas'])->where('activo', true)->find($filtros['vuelo_id'])
+            ? Vuelo::with(['origen', 'destino', 'escalas.origen', 'escalas.llegada'])->where('activo', true)->find($filtros['vuelo_id'])
             : null;
 
         $origen = $vuelo?->origen?->nombre ?: ($filtros['origen'] ?? $filtros['origin'] ?? 'Lima');
         $destino = $vuelo?->destino?->nombre ?: ($filtros['destino'] ?? $filtros['destination'] ?? 'Tokio');
-        $origenIata = $vuelo?->origen?->codigo_iata ?: ($filtros['origin_iata'] ?? 'LIM');
-        $destinoIata = $vuelo?->destino?->codigo_iata ?: ($filtros['destination_iata'] ?? 'HND');
+        $origenIata = $vuelo?->origen?->codigo_iata ?: ($filtros['origin_iata'] ?? strtoupper(substr($origen, 0, 3)));
+        $destinoIata = $vuelo?->destino?->codigo_iata ?: ($filtros['destination_iata'] ?? strtoupper(substr($destino, 0, 3)));
         $codigoVuelo = $vuelo?->codigo_vuelo ?: ($filtros['codigo_vuelo'] ?? 'WT-8183');
+        $aerolinea = $vuelo?->aerolinea ?: ($filtros['aerolinea'] ?? 'World Travel Airlines');
+        $duracion = $vuelo?->duracion_formateada ?: ($filtros['duracion'] ?? 'Por definir');
+        $escalas = $vuelo ? (int) $vuelo->cantidad_escalas : (int) ($filtros['escalas'] ?? 0);
+        $horaSalida = $filtros['hora_salida'] ?? $vuelo?->fecha_salida?->format('H:i');
 
         $precioAdulto = $vuelo ? (float) $vuelo->precio_adulto : (float) ($filtros['precio'] ?? 389);
-        $precioMenor = $vuelo && $vuelo->precio_menor !== null ? (float) $vuelo->precio_menor : $precioAdulto;
-        $precioInfante = $vuelo ? (float) ($vuelo->precio_infante ?? 0) : 0;
+        $precioMenor = $vuelo && $vuelo->precio_menor !== null
+            ? (float) $vuelo->precio_menor
+            : (isset($filtros['precio_menor']) ? (float) $filtros['precio_menor'] : $precioAdulto);
+        $precioInfante = $vuelo
+            ? (float) ($vuelo->precio_infante ?? 0)
+            : (isset($filtros['precio_infante']) ? (float) $filtros['precio_infante'] : 0.0);
         $impuestos = $vuelo ? (float) $vuelo->impuestos_tasas : (float) ($filtros['impuestos'] ?? 0);
 
         $adultos = (int) ($filtros['adultos'] ?? 1);
         $menores = (int) ($filtros['menores'] ?? 0);
         $infantes = (int) ($filtros['infantes'] ?? 0);
         $numPasajeros = max(1, $adultos + $menores + $infantes);
-        $asientos = $filtros['asientos'] ?? '';
-        $fechaViaje = $filtros['fecha_viaje'] ?? now()->addDays(14)->toDateString();
-        $totalEstimado = $this->calcularTotalVuelo($precioAdulto, $precioMenor, $precioInfante, $impuestos, $adultos, $menores, $infantes);
+        $asientos = (string) ($filtros['asientos'] ?? '');
+        $conTarifaAsientos = $request->boolean('con_tarifa_asientos');
+        $cargoAsientos = $conTarifaAsientos ? $this->calcularCargoAsientos($asientos) : 0.0;
+        $fechaViaje = $filtros['fecha_viaje'] ?? $vuelo?->fecha_salida?->toDateString() ?? now()->addDays(14)->toDateString();
+        $totalEstimado = round(
+            $this->calcularTotalVuelo($precioAdulto, $precioMenor, $precioInfante, $impuestos, $adultos, $menores, $infantes) + $cargoAsientos,
+            2
+        );
         $user = Auth::user();
 
         return view('confirmar_reserva_vuelos', compact(
@@ -322,6 +448,10 @@ class ReservaClienteController extends Controller
             'origenIata',
             'destinoIata',
             'codigoVuelo',
+            'aerolinea',
+            'duracion',
+            'escalas',
+            'horaSalida',
             'precioAdulto',
             'precioMenor',
             'precioInfante',
@@ -331,6 +461,8 @@ class ReservaClienteController extends Controller
             'infantes',
             'numPasajeros',
             'asientos',
+            'conTarifaAsientos',
+            'cargoAsientos',
             'fechaViaje',
             'totalEstimado',
             'user'
@@ -349,38 +481,69 @@ class ReservaClienteController extends Controller
             'email' => ['required', 'email', 'max:150'],
             'telefono' => ['nullable', 'string', 'max:30'],
             'documento' => ['required', 'string', 'min:4', 'max:30'],
-            'tipo_documento' => ['nullable', 'in:DNI,Pasaporte'],
+            'tipo_documento' => ['nullable', 'in:DNI,Pasaporte,CE'],
             'vuelo_id' => ['nullable', 'exists:vuelos,id'],
             'origen' => ['required', 'string', 'max:100'],
             'destino' => ['required', 'string', 'max:100'],
             'origin_iata' => ['nullable', 'string', 'max:10'],
             'destination_iata' => ['nullable', 'string', 'max:10'],
             'codigo_vuelo' => ['required', 'string', 'max:30'],
+            'aerolinea' => ['nullable', 'string', 'max:80'],
+            'duracion' => ['nullable', 'string', 'max:40'],
+            'escalas' => ['nullable', 'integer', 'min:0', 'max:5'],
+            'hora_salida' => ['nullable', 'string', 'max:10'],
             'precio_adulto' => ['required', 'numeric', 'min:0'],
+            'precio_menor' => ['nullable', 'numeric', 'min:0'],
+            'precio_infante' => ['nullable', 'numeric', 'min:0'],
             'impuestos' => ['nullable', 'numeric', 'min:0'],
             'fecha_viaje' => ['required', 'date'],
             'adultos' => ['required', 'integer', 'min:0', 'max:9'],
             'menores' => ['required', 'integer', 'min:0', 'max:9'],
             'infantes' => ['required', 'integer', 'min:0', 'max:9'],
             'asientos' => ['nullable', 'string', 'max:255'],
+            'con_tarifa_asientos' => ['nullable', 'boolean'],
+            'comentarios' => ['nullable', 'string', 'max:500'],
         ]);
 
         $vuelo = ! empty($validated['vuelo_id'])
-            ? Vuelo::with(['origen', 'destino', 'escalas'])->find($validated['vuelo_id'])
+            ? Vuelo::with(['origen', 'destino', 'escalas.origen', 'escalas.llegada'])->find($validated['vuelo_id'])
             : null;
 
+        $origen = $vuelo?->origen?->nombre ?: $validated['origen'];
+        $destino = $vuelo?->destino?->nombre ?: $validated['destino'];
+        $origenIata = $vuelo?->origen?->codigo_iata ?: ($validated['origin_iata'] ?? null);
+        $destinoIata = $vuelo?->destino?->codigo_iata ?: ($validated['destination_iata'] ?? null);
+        $codigoVuelo = $vuelo?->codigo_vuelo ?: $validated['codigo_vuelo'];
+        $aerolinea = $vuelo?->aerolinea ?: ($validated['aerolinea'] ?? 'World Travel Airlines');
+        $duracion = $vuelo?->duracion_formateada ?: ($validated['duracion'] ?? null);
+        $escalas = $vuelo ? (int) $vuelo->cantidad_escalas : (int) ($validated['escalas'] ?? 0);
+        $horaSalida = $validated['hora_salida'] ?? $vuelo?->fecha_salida?->format('H:i');
+
         $precioAdulto = $vuelo ? (float) $vuelo->precio_adulto : (float) $validated['precio_adulto'];
-        $precioMenor = $vuelo && $vuelo->precio_menor !== null ? (float) $vuelo->precio_menor : $precioAdulto;
-        $precioInfante = $vuelo ? (float) ($vuelo->precio_infante ?? 0) : 0;
+        $precioMenor = $vuelo && $vuelo->precio_menor !== null
+            ? (float) $vuelo->precio_menor
+            : (isset($validated['precio_menor']) ? (float) $validated['precio_menor'] : $precioAdulto);
+        $precioInfante = $vuelo
+            ? (float) ($vuelo->precio_infante ?? 0)
+            : (isset($validated['precio_infante']) ? (float) $validated['precio_infante'] : 0.0);
         $impuestos = $vuelo ? (float) $vuelo->impuestos_tasas : (float) ($validated['impuestos'] ?? 0);
         $adultos = (int) $validated['adultos'];
         $menores = (int) $validated['menores'];
         $infantes = (int) $validated['infantes'];
         $numPasajeros = max(1, $adultos + $menores + $infantes);
-        $total = $this->calcularTotalVuelo($precioAdulto, $precioMenor, $precioInfante, $impuestos, $adultos, $menores, $infantes);
 
         $asientos = trim((string) ($validated['asientos'] ?? ''));
-        $primerAsiento = $asientos !== '' ? explode(',', $asientos)[0] : null;
+        $conTarifaAsientos = $request->boolean('con_tarifa_asientos');
+        $cargoAsientos = $conTarifaAsientos ? $this->calcularCargoAsientos($asientos) : 0.0;
+        $total = round(
+            $this->calcularTotalVuelo($precioAdulto, $precioMenor, $precioInfante, $impuestos, $adultos, $menores, $infantes) + $cargoAsientos,
+            2
+        );
+
+        $primerAsiento = $asientos !== '' ? trim(explode(',', $asientos)[0]) : null;
+        $fechaSalidaIso = $horaSalida
+            ? Carbon::parse($validated['fecha_viaje'].' '.$horaSalida)->toIso8601String()
+            : null;
 
         $reserva = $this->registrarServicio([
             'tipo_servicio' => 'vuelo',
@@ -391,16 +554,18 @@ class ReservaClienteController extends Controller
             'num_pasajeros' => $numPasajeros,
             'total' => $total,
             'asientos' => $asientos !== '' ? $asientos : null,
-            'detalle_servicio' => "{$validated['codigo_vuelo']} · {$validated['origen']} → {$validated['destino']}",
+            'detalle_servicio' => "{$codigoVuelo} · {$origen} → {$destino}",
             'detalle_snapshot' => [
-                'codigo_vuelo' => $validated['codigo_vuelo'],
-                'aerolinea' => $vuelo?->aerolinea ?? 'World Travel',
-                'origen' => $validated['origen'],
-                'destino' => $validated['destino'],
-                'origen_iata' => $validated['origin_iata'] ?? null,
-                'destino_iata' => $validated['destination_iata'] ?? null,
-                'duracion' => $vuelo?->duracion_formateada ?? null,
-                'escalas' => $vuelo?->cantidad_escalas ?? 0,
+                'codigo_vuelo' => $codigoVuelo,
+                'aerolinea' => $aerolinea,
+                'origen' => $origen,
+                'destino' => $destino,
+                'origen_iata' => $origenIata,
+                'destino_iata' => $destinoIata,
+                'duracion' => $duracion,
+                'escalas' => $escalas,
+                'hora_salida' => $horaSalida,
+                'fecha_salida' => $fechaSalidaIso,
                 'adultos' => $adultos,
                 'menores' => $menores,
                 'infantes' => $infantes,
@@ -408,13 +573,16 @@ class ReservaClienteController extends Controller
                 'precio_menor' => $precioMenor,
                 'precio_infante' => $precioInfante,
                 'impuestos' => $impuestos,
+                'cargo_asientos' => $cargoAsientos,
                 'asientos' => $asientos !== '' ? $asientos : null,
                 'tipo_documento' => $validated['tipo_documento'] ?? 'DNI',
+                'comentarios' => $validated['comentarios'] ?? null,
             ],
             'nombre' => $validated['nombre'],
             'email' => $validated['email'],
             'telefono' => $validated['telefono'] ?? null,
             'documento' => $validated['documento'],
+            'tipo_documento' => $validated['tipo_documento'] ?? 'DNI',
             'asiento' => $primerAsiento,
         ]);
 
@@ -435,6 +603,7 @@ class ReservaClienteController extends Controller
             'oferta_id' => ['nullable', 'integer'],
             'fecha_viaje' => ['nullable', 'date'],
             'num_pasajeros' => ['nullable', 'integer', 'min:1', 'max:10'],
+            'con_tarifa_asientos' => ['nullable', 'boolean'],
         ]);
 
         $hoy = now()->toDateString();
@@ -451,10 +620,12 @@ class ReservaClienteController extends Controller
         $oferta = $oferta->orderByDesc('descuento_porcentaje')->firstOrFail();
         $paquete = $oferta->paquete;
         $asientos = (string) $request->query('asientos', '');
+        $conTarifaAsientos = $request->boolean('con_tarifa_asientos') && $paquete->incluye_vuelo;
+        $cargoAsientos = $conTarifaAsientos ? $this->calcularCargoAsientos($asientos) : 0.0;
         $precioOriginal = (float) $paquete->precio;
         $precioFinal = round($precioOriginal * (1 - $oferta->descuento_porcentaje / 100), 2);
         $numPasajeros = (int) ($filtros['num_pasajeros'] ?? 1);
-        $totalEstimado = round($precioFinal * $numPasajeros, 2);
+        $totalEstimado = round(($precioFinal * $numPasajeros) + $cargoAsientos, 2);
         $fechaViaje = $filtros['fecha_viaje'] ?? now()->addDays(14)->toDateString();
         $user = Auth::user();
 
@@ -465,6 +636,8 @@ class ReservaClienteController extends Controller
             'precioFinal',
             'numPasajeros',
             'asientos',
+            'conTarifaAsientos',
+            'cargoAsientos',
             'totalEstimado',
             'fechaViaje',
             'user'
@@ -487,6 +660,7 @@ class ReservaClienteController extends Controller
             'fecha_viaje' => ['required', 'date'],
             'num_pasajeros' => ['required', 'integer', 'min:1', 'max:10'],
             'asientos' => ['nullable', 'string', 'max:255'],
+            'con_tarifa_asientos' => ['nullable', 'boolean'],
         ]);
 
         $hoy = now()->toDateString();
@@ -499,9 +673,12 @@ class ReservaClienteController extends Controller
         abort_unless($oferta->paquete?->activo, 404);
 
         $paquete = $oferta->paquete;
+        $asientosInput = (string) ($validated['asientos'] ?? $request->input('asientos', ''));
+        $conTarifaAsientos = $request->boolean('con_tarifa_asientos') && $paquete->incluye_vuelo;
+        $cargoAsientos = $conTarifaAsientos ? $this->calcularCargoAsientos($asientosInput) : 0.0;
         $precioOriginal = (float) $paquete->precio;
         $precioFinal = round($precioOriginal * (1 - $oferta->descuento_porcentaje / 100), 2);
-        $total = round($precioFinal * (int) $validated['num_pasajeros'], 2);
+        $total = round(($precioFinal * (int) $validated['num_pasajeros']) + $cargoAsientos, 2);
 
         $reserva = $this->registrarServicio([
             'tipo_servicio' => 'oferta',
@@ -518,6 +695,7 @@ class ReservaClienteController extends Controller
                 'descuento_porcentaje' => $oferta->descuento_porcentaje,
                 'precio_original' => $precioOriginal,
                 'precio_final' => $precioFinal,
+                'cargo_asientos' => $cargoAsientos,
                 'paquete_titulo' => $paquete->titulo,
                 'destino' => $paquete->destino,
                 'pais' => $paquete->pais,
@@ -531,7 +709,7 @@ class ReservaClienteController extends Controller
             'email' => $validated['email'],
             'telefono' => $validated['telefono'] ?? null,
             'documento' => $validated['documento'],
-            'asientos' => $validated['asientos'] ?? $request->input('asientos'),
+            'asientos' => $asientosInput,
         ]);
 
         return redirect()
@@ -605,6 +783,35 @@ class ReservaClienteController extends Controller
     }
 
     /**
+     * Calcula el recargo por asientos seleccionados según las tarifas del mapa del avión.
+     */
+    private function calcularCargoAsientos(?string $asientos): float
+    {
+        if (empty($asientos)) {
+            return 0.0;
+        }
+
+        $lista = array_values(array_filter(array_map('trim', explode(',', $asientos))));
+        $totalCargo = 0.0;
+
+        foreach ($lista as $codigo) {
+            if (! preg_match('/^(\d+)([A-Z])$/i', $codigo, $matches)) {
+                continue;
+            }
+            $fila = (int) $matches[1];
+            $col = strtoupper($matches[2]);
+
+            if ($fila >= 1 && $fila <= 5) {
+                $totalCargo += 120.0; // Premium Business
+            } elseif (in_array($fila, [12, 13, 23], true) || ($fila === 22 && in_array($col, ['A', 'C', 'L'], true))) {
+                $totalCargo += 35.0; // XL
+            }
+        }
+
+        return round($totalCargo, 2);
+    }
+
+    /**
      * Escribe la reserva y el pasajero titular de forma atómica.
      *
      * @param  array<string, mixed>  $data
@@ -670,13 +877,16 @@ class ReservaClienteController extends Controller
                 ],
                 'asientos' => $asientosTexto,
                 'estado' => 'pendiente',
+                'checkin_estado' => 'pendiente',
             ]);
 
             // Pasajero titular
             ReservaPasajero::create([
                 'reserva_id' => $reserva->id,
+                'es_titular' => true,
                 'nombre' => $data['nombre'],
                 'documento' => $data['documento'],
+                'tipo_documento' => $data['tipo_documento'] ?? 'DNI',
                 'asiento' => $asientosLista[0] ?? ($data['asiento'] ?? null),
             ]);
 
@@ -684,8 +894,10 @@ class ReservaClienteController extends Controller
             for ($i = 2; $i <= $numPax; $i++) {
                 ReservaPasajero::create([
                     'reserva_id' => $reserva->id,
+                    'es_titular' => false,
                     'nombre' => "Pasajero acompañante {$i} ({$data['nombre']})",
                     'documento' => 'DNI-'.rand(10000000, 99999999),
+                    'tipo_documento' => $data['tipo_documento'] ?? 'DNI',
                     'asiento' => $asientosLista[$i - 1] ?? null,
                 ]);
             }

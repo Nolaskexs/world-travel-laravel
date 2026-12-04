@@ -164,6 +164,7 @@ class BuscadorController extends Controller
             $vuelosData = $vuelosBd->map(function ($v) {
                 return [
                     'id' => $v->id,
+                    'vuelo_db_id' => $v->id,
                     'codigo_vuelo' => $v->codigo_vuelo,
                     'aerolinea' => $v->aerolinea,
                     'origen' => [
@@ -715,6 +716,7 @@ class BuscadorController extends Controller
 
             return [
                 'id' => $idx,
+                'vuelo_db_id' => null,
                 'codigo_vuelo' => $p['codigo'],
                 'aerolinea' => $p['aerolinea'],
                 'origen' => [

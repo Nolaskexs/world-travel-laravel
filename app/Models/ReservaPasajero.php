@@ -9,10 +9,20 @@ class ReservaPasajero extends Model
 {
     protected $fillable = [
         'reserva_id',
+        'es_titular',
         'nombre',
         'documento',
+        'tipo_documento',
+        'nacionalidad',
         'asiento',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'es_titular' => 'boolean',
+        ];
+    }
 
     /**
      * Reserva a la que pertenece el pasajero.

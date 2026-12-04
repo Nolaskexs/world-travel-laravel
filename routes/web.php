@@ -15,6 +15,7 @@ use App\Http\Controllers\AlojamientoController;
 use App\Http\Controllers\AsientoController;
 use App\Http\Controllers\BuscadorController;
 use App\Http\Controllers\CatalogoViajesController;
+use App\Http\Controllers\CheckinController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\PagoController;
 use App\Http\Controllers\ReclamacionController;
@@ -154,9 +155,10 @@ Route::get('/alojamientos/{codigo}', [AlojamientoController::class, 'show'])
 Route::middleware('auth')->group(function () {
     Route::get('/asientos', [AsientoController::class, 'index'])->name('asientos.index');
     Route::post('/asientos', [AsientoController::class, 'guardar'])->name('asientos.guardar');
-    Route::get('/checkin/{reserva}', function ($reserva) {
-        return redirect()->route('asientos.index', ['reserva_id' => $reserva]);
-    })->name('asientos.checkin');
+    Route::get('/checkin/{reserva}', [CheckinController::class, 'show'])->name('checkin.show');
+    Route::post('/checkin/{reserva}', [CheckinController::class, 'store'])->name('checkin.store');
+    Route::get('/mis-viajes/reservas/{reserva}', [ReservaClienteController::class, 'show'])
+        ->name('reservas.detalle');
 
     /*
     |--------------------------------------------------------------------------
@@ -278,6 +280,12 @@ Route::middleware(['auth', 'can:administrar'])
             '/reservas/{reserva}/estado',
             [ReservaController::class, 'update']
         )->name('reservas.update');
+
+        // RESERVAS: Activar o desactivar modo demostración de check-in (solo local/testing).
+        Route::patch(
+            '/reservas/{reserva}/checkin-demo',
+            [ReservaController::class, 'toggleCheckinDemo']
+        )->name('reservas.checkin-demo');
 
         // CLIENTES: Listar y buscar.
         Route::get(

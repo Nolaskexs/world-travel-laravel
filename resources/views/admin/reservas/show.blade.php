@@ -384,6 +384,55 @@
 
             </section>
 
+            @php
+                $incluyeVueloAdmin = in_array(($reserva->tipo_servicio ?? ''), ['vuelo', 'paquete', 'oferta'], true)
+                    || ! empty($reserva->vuelo_id)
+                    || ! empty($reserva->paquete_id)
+                    || ! empty($reserva->oferta_id);
+                // Para alojamientos puros no aplica check-in.
+                if (($reserva->tipo_servicio ?? '') === 'alojamiento' && empty($reserva->vuelo_id)) {
+                    $incluyeVueloAdmin = false;
+                }
+                $checkinEstadoAdmin = $reserva->checkin_estado ?? 'pendiente';
+                $checkinDemoAdmin = (bool) ($reserva->checkin_demo_habilitado ?? false);
+            @endphp
+
+            <section class="res-detail__card">
+                <h2>Check-in de vuelo</h2>
+
+                <div class="res-detail__field">
+                    <span>Estado de check-in</span>
+                    <strong>{{ ucfirst(str_replace('_', ' ', $checkinEstadoAdmin)) }}</strong>
+                </div>
+
+                @if (! empty($reserva->checkin_realizado_en))
+                    <div class="res-detail__field">
+                        <span>Realizado en</span>
+                        <strong>{{ \Illuminate\Support\Carbon::parse($reserva->checkin_realizado_en)->format('d/m/Y H:i') }}</strong>
+                    </div>
+                @endif
+
+                @if ($incluyeVueloAdmin)
+                    <div class="res-detail__field">
+                        <span>Modo demo (exposición)</span>
+                        <strong>{{ $checkinDemoAdmin ? 'Habilitado' : 'Deshabilitado' }}</strong>
+                    </div>
+
+                    <form method="POST" action="{{ route('admin.reservas.checkin-demo', $reserva->id) }}" style="margin-top: 12px;">
+                        @csrf
+                        @method('PATCH')
+                        <button type="submit" class="res-detail__button" style="background: {{ $checkinDemoAdmin ? '#64748b' : '#0f766e' }};">
+                            {{ $checkinDemoAdmin ? 'Desactivar demo de check-in' : 'Activar demo de check-in' }}
+                        </button>
+                    </form>
+                    <p class="res-detail__note">
+                        El modo demo solo tiene efecto en entornos local/testing y permite habilitar el check-in para la exposición sin alterar la regla de 48 horas en operación normal.
+                    </p>
+                @else
+                    <p class="res-detail__note">Esta reserva no incluye vuelos; el check-in no aplica.</p>
+                @endif
+            </section>
+
             <a
                 class="res-detail__button res-detail__back"
                 href="{{ route('admin.reservas.index') }}"
