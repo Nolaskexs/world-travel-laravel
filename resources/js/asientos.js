@@ -15,7 +15,14 @@ document.addEventListener('DOMContentLoaded', () => {
   const seats = new Map($$('.seat[data-seat]').map((b) => [b.dataset.seat, b]));
   const pax = $$('[data-pax]').map((el) => {
     const defaultSeat = el.dataset.initialSeat || null;
-    return { el, name: el.dataset.name, code: el.dataset.code, seat: defaultSeat };
+    return {
+      el,
+      name: el.dataset.name,
+      code: el.dataset.code,
+      seat: defaultSeat,
+      seatType: el.dataset.seatType || 'std',
+      seatTypeLabel: el.dataset.seatTypeLabel || 'Normal',
+    };
   });
   let active = 0;
 
@@ -32,11 +39,19 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   function render() {
-    // Mapa: marca seleccionados y muestra la clave del pasajero (ej. A1) dentro del asiento
+    const activeType = pax[active]?.seatType || 'std';
+
+    // Mapa: marca seleccionados, bloquea categorías no contratadas para el pasajero activo
     seats.forEach((btn, code) => {
       const o = owner(code);
+      const isTaken = btn.dataset.initiallyTaken === '1';
+      const wrongType = btn.dataset.type !== activeType;
+
       btn.classList.toggle('is-selected', o > -1);
+      btn.classList.toggle('is-type-locked', !isTaken && wrongType);
+      btn.disabled = isTaken || wrongType;
       btn.setAttribute('aria-pressed', o > -1);
+
       const lbl = $('.seat__lbl', btn);
       if (lbl) lbl.textContent = o > -1 ? pax[o].code : '';
     });
@@ -52,13 +67,13 @@ document.addEventListener('DOMContentLoaded', () => {
 
       const subSpan = $('[data-pax-sub]', p.el);
       if (!p.seat) {
-        if (subSpan) subSpan.textContent = 'Sin selección';
+        if (subSpan) subSpan.textContent = `Pagado: ${p.seatTypeLabel} · Sin selección`;
         return;
       }
       const b = seats.get(p.seat);
       const type = b ? b.dataset.type : 'std';
       const price = b ? (parseFloat(b.dataset.price) || 0) : 0;
-      if (subSpan) subSpan.textContent = `Asiento ${p.seat}${TYPE_LABEL[type] || ''}${price ? ` (+${money(price)})` : ''}`;
+      if (subSpan) subSpan.textContent = `Asiento ${p.seat} · ${p.seatTypeLabel}`;
       if (extras[type]) { extras[type].n++; extras[type].sum += price; }
     });
 
@@ -111,6 +126,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   function pick(code) {
+    const btn = seats.get(code);
+    if (btn && btn.dataset.type !== pax[active].seatType) {
+      say(`${pax[active].name} solo puede elegir asientos de tipo ${pax[active].seatTypeLabel}.`);
+      return;
+    }
+
     const o = owner(code);
     if (o === active) {
       pax[active].seat = null;

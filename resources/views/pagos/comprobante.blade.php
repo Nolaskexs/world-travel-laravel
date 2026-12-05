@@ -70,6 +70,34 @@
                 Aprobado en simulación
             </p>
 
+            @if ($reserva->incluyeVuelo() && $reserva->pasajeros->isNotEmpty())
+                <div style="margin-top: 18px; padding: 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;">
+                    <p style="margin: 0 0 8px; font-weight: 700; color: #0b1c27;">
+                        Detalle de pasajeros y tipo de asiento
+                    </p>
+                    <ul style="list-style: none; padding: 0; margin: 0; display: grid; gap: 6px; font-size: 14px;">
+                        @foreach ($reserva->pasajeros as $pax)
+                            <li style="display: flex; justify-content: space-between; gap: 12px;">
+                                <span>
+                                    {{ $pax->nombre }}
+                                    @if ($pax->asiento)
+                                        <span style="color: #0284c7; font-weight: 700;">(Asiento {{ $pax->asiento }})</span>
+                                    @endif
+                                </span>
+                                <span>
+                                    <strong>{{ $pax->nombreTipoAsiento() }}</strong>
+                                    @if ((float) $pax->precio_asiento > 0)
+                                        (+{{ $pago->moneda }} {{ number_format((float) $pax->precio_asiento, 2) }})
+                                    @else
+                                        (Incluido)
+                                    @endif
+                                </span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
             <hr style="margin:25px 0;">
 
             <!-- TOTAL -->

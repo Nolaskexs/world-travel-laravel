@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Pago;
 use App\Models\Reserva;
+use App\Models\ReservaPasajero;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -82,9 +83,17 @@ class PagoController extends Controller
     public function show(Reserva $reserva): View
     {
         $this->verificarCliente($reserva);
+        $reserva->loadMissing('pasajeros');
 
         $paquete = $this->resolverServicioResumen($reserva);
         $moneda = strtoupper($paquete->moneda ?: 'USD');
+        $incluyeVuelo = $reserva->incluyeVuelo();
+        $disponibilidadVuelo = $reserva->evaluarDisponibilidadVuelo();
+        $vueloDisponible = $disponibilidadVuelo['disponible'];
+        $avisoVueloNoDisponible = $disponibilidadVuelo['mensaje'];
+        $tiposAsiento = ReservaPasajero::catalogoTiposAsiento();
+        $suplementoAsientos = round((float) $reserva->pasajeros->sum('precio_asiento'), 2);
+        $montoBase = max(0, round((float) $reserva->total - $suplementoAsientos, 2));
 
         $pagos = Pago::where('reserva_id', $reserva->id)
             ->latest()
@@ -101,6 +110,12 @@ class PagoController extends Controller
             'reserva',
             'paquete',
             'moneda',
+            'incluyeVuelo',
+            'vueloDisponible',
+            'avisoVueloNoDisponible',
+            'tiposAsiento',
+            'suplementoAsientos',
+            'montoBase',
             'pagos',
             'pagoAprobado',
             'intentoId'
@@ -115,6 +130,16 @@ class PagoController extends Controller
         abort_unless(app()->environment(['local', 'testing']), 404);
 
         $this->verificarCliente($reserva);
+
+        $reserva->loadMissing(['paquete', 'oferta.paquete', 'vuelo']);
+        $disponibilidad = $reserva->evaluarDisponibilidadVuelo();
+        if (! $disponibilidad['disponible']) {
+            return redirect()
+                ->route('pagos.show', $reserva->id)
+                ->withErrors(['vuelo' => $disponibilidad['mensaje']]);
+        }
+
+        $catalogoTipos = ReservaPasajero::catalogoTiposAsiento();
 
         $datos = $request->validate([
             'metodo' => [
@@ -131,10 +156,16 @@ class PagoController extends Controller
                 Rule::in(['aprobado', 'rechazado']),
             ],
             'intento_id' => 'required|uuid',
+            'tipos_asiento' => 'nullable|array',
+            'tipos_asiento.*' => [
+                'required',
+                Rule::in(array_keys($catalogoTipos)),
+            ],
         ]);
 
-        $pago = DB::transaction(function () use ($reserva, $datos) {
+        $pago = DB::transaction(function () use ($reserva, $datos, $catalogoTipos) {
             $reservaActual = Reserva::whereKey($reserva->id)
+                ->with('pasajeros')
                 ->lockForUpdate()
                 ->firstOrFail();
 
@@ -167,6 +198,49 @@ class PagoController extends Controller
                 409,
                 'Esta reserva no está pendiente.'
             );
+
+            $tiposSeleccionados = $datos['tipos_asiento'] ?? [];
+
+            if ($reservaActual->incluyeVuelo() && $tiposSeleccionados !== []) {
+                $suplementoAnterior = round((float) $reservaActual->pasajeros->sum('precio_asiento'), 2);
+                $montoBase = max(0, round((float) $reservaActual->total - $suplementoAnterior, 2));
+
+                if ($reservaActual->pasajeros->isEmpty()) {
+                    $cantidad = max(1, (int) $reservaActual->num_pasajeros);
+                    for ($i = 0; $i < $cantidad; $i++) {
+                        $clave = 'new_'.$i;
+                        $tipo = $tiposSeleccionados[$clave] ?? 'std';
+                        $precio = (float) ($catalogoTipos[$tipo]['precio'] ?? 0);
+
+                        $reservaActual->pasajeros()->create([
+                            'nombre' => $reservaActual->user?->name && $i === 0 ? $reservaActual->user->name : 'Pasajero '.($i + 1),
+                            'documento' => $i === 0 && $reservaActual->user?->dni ? $reservaActual->user->dni : ('DOC-'.str_pad((string) ($reservaActual->id * 100 + $i + 1), 8, '0', STR_PAD_LEFT)),
+                            'es_titular' => $i === 0,
+                            'tipo_asiento' => $tipo,
+                            'precio_asiento' => $precio,
+                        ]);
+                    }
+                    $reservaActual->load('pasajeros');
+                } else {
+                    foreach ($reservaActual->pasajeros as $pasajero) {
+                        $clave = (string) $pasajero->id;
+                        if (array_key_exists($clave, $tiposSeleccionados)) {
+                            $tipo = $tiposSeleccionados[$clave];
+                            $precio = (float) ($catalogoTipos[$tipo]['precio'] ?? 0);
+
+                            $pasajero->update([
+                                'tipo_asiento' => $tipo,
+                                'precio_asiento' => $precio,
+                            ]);
+                        }
+                    }
+                    $reservaActual->load('pasajeros');
+                }
+
+                $suplementoNuevo = round((float) $reservaActual->pasajeros->sum('precio_asiento'), 2);
+                $reservaActual->total = round($montoBase + $suplementoNuevo, 2);
+                $reservaActual->save();
+            }
 
             $paquete = $this->resolverServicioResumen($reservaActual);
 
@@ -220,16 +294,18 @@ class PagoController extends Controller
         abort_unless($pago->proveedor === 'simulador', 404);
         abort_unless($pago->estado === 'aprobado', 404);
 
-        $reserva = Reserva::findOrFail($pago->reserva_id);
+        $reserva = Reserva::with('pasajeros')->findOrFail($pago->reserva_id);
 
         $this->verificarCliente($reserva);
 
         $paquete = $this->resolverServicioResumen($reserva);
+        $tiposAsiento = ReservaPasajero::catalogoTiposAsiento();
 
         return view('pagos.comprobante', compact(
             'pago',
             'reserva',
-            'paquete'
+            'paquete',
+            'tiposAsiento'
         ));
     }
 }

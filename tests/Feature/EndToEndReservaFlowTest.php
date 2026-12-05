@@ -9,6 +9,7 @@ use App\Models\Reserva;
 use App\Models\ReservaPasajero;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 class EndToEndReservaFlowTest extends TestCase
@@ -416,7 +417,7 @@ class EndToEndReservaFlowTest extends TestCase
 
         $this->post(route('asientos.guardar'), [
             'reserva_id' => $reserva->id,
-            'asientos' => ['15B'],
+            'asientos' => ['15C'],
         ])->assertRedirect(route('checkin.show', $reserva->id));
 
         // Confirmar el Check-in final
@@ -433,6 +434,208 @@ class EndToEndReservaFlowTest extends TestCase
 
         $reserva->refresh();
         $this->assertSame('realizado', $reserva->checkin_estado);
-        $this->assertSame('15B', $reserva->pasajeros()->first()->asiento);
+        $this->assertSame('15C', $reserva->pasajeros()->first()->asiento);
+    }
+
+    public function test_11_pago_permite_elegir_tipo_asiento_por_pasajero_y_checkin_lo_respeta(): void
+    {
+        $this->paquete->update(['incluye_vuelo' => true]);
+        $this->actingAs($this->cliente);
+
+        // 1. Crear reserva de paquete para 5 personas (vuelo mañana -> elegible para check-in tras pagar)
+        $this->post(route('reservas.store'), [
+            'nombre' => 'Cliente Grupo',
+            'email' => 'grupo@example.com',
+            'documento' => '70112233',
+            'paquete_id' => $this->paquete->id,
+            'fecha_viaje' => now()->addDay()->format('Y-m-d'),
+            'num_pasajeros' => 5,
+            'total' => 9000.00,
+        ]);
+
+        $reserva = Reserva::with('pasajeros')->where('user_id', $this->cliente->id)->latest('id')->firstOrFail();
+        $this->assertCount(5, $reserva->pasajeros);
+
+        // 2. El checkout pendiente muestra el menú de tipo de asiento por cada pasajero
+        $this->get(route('pagos.show', $reserva->id))
+            ->assertOk()
+            ->assertSee('1. Tipo de asiento por pasajero')
+            ->assertSee('VIP (Premium Business)')
+            ->assertSee('Normal (Estándar)');
+
+        // 3. Simular pago eligiendo 2 VIP (+120 c/u = +240) y 3 Normal (+0)
+        $pasajeros = $reserva->pasajeros->values();
+        $tiposSeleccionados = [
+            $pasajeros[0]->id => 'biz',
+            $pasajeros[1]->id => 'biz',
+            $pasajeros[2]->id => 'std',
+            $pasajeros[3]->id => 'std',
+            $pasajeros[4]->id => 'std',
+        ];
+
+        $respPago = $this->post(route('pagos.simular', $reserva->id), [
+            'metodo' => 'tarjeta',
+            'resultado' => 'aprobado',
+            'intento_id' => (string) Str::uuid(),
+            'tipos_asiento' => $tiposSeleccionados,
+        ]);
+
+        $pago = Pago::where('reserva_id', $reserva->id)->where('estado', 'aprobado')->firstOrFail();
+        $respPago->assertRedirect(route('pagos.comprobante', $pago->id));
+
+        $reserva->refresh();
+        $this->assertSame('confirmada', $reserva->estado);
+        $this->assertEquals(9240.00, (float) $reserva->total);
+        $this->assertSame('biz', $pasajeros[0]->fresh()->tipo_asiento);
+        $this->assertEquals(120.00, (float) $pasajeros[0]->fresh()->precio_asiento);
+        $this->assertSame('std', $pasajeros[2]->fresh()->tipo_asiento);
+
+        // 4. El comprobante refleja el nuevo total y detalle por tipo de asiento
+        $this->get(route('pagos.comprobante', $pago->id))
+            ->assertOk()
+            ->assertSee('VIP (Premium Business)')
+            ->assertSee('9,240.00');
+
+        // 5. En Check-in, el mapa valida que los Normal no puedan elegir VIP
+        $this->post(route('asientos.guardar'), [
+            'reserva_id' => $reserva->id,
+            'asientos' => ['1D', '1F', '1J', '14C', '14D'],
+        ])->assertRedirect(route('asientos.index', ['reserva_id' => $reserva->id]))
+            ->assertSessionHas('error');
+
+        // 6. Al asignar 2 VIP + 3 Normal, el Check-in guarda los 5 asientos correctamente
+        $this->post(route('asientos.guardar'), [
+            'reserva_id' => $reserva->id,
+            'asientos' => ['1D', '1F', '14C', '14D', '14H'],
+        ])->assertRedirect(route('checkin.show', $reserva->id))
+            ->assertSessionHas('success');
+
+        $this->assertSame('1D', $pasajeros[0]->fresh()->asiento);
+        $this->assertSame('1F', $pasajeros[1]->fresh()->asiento);
+        $this->assertSame('14C', $pasajeros[2]->fresh()->asiento);
+        $this->assertSame('14D', $pasajeros[3]->fresh()->asiento);
+        $this->assertSame('14H', $pasajeros[4]->fresh()->asiento);
+    }
+
+    public function test_12_bloquea_reserva_y_pago_de_vuelo_del_mismo_dia_ya_despegado_y_dashboard_prioriza_vuelos(): void
+    {
+        $this->travelTo(now()->startOfDay()->addHours(20));
+
+        try {
+            $this->actingAs($this->cliente);
+            $hoy = now()->format('Y-m-d');
+
+            // 1. La confirmación del vuelo del mismo día a las 07:15 (ya despegado a las 20:00) muestra aviso y deshabilita
+            $this->get(route('reservas.confirmar.vuelos', [
+                'origen' => 'Bangkok',
+                'destino' => 'Buenos Aires',
+                'codigo_vuelo' => 'UA-876',
+                'fecha_viaje' => $hoy,
+                'hora_salida' => '07:15',
+            ]))->assertOk()
+                ->assertSee('Reserva no disponible');
+
+            // 2. El POST para reservar un vuelo que ya despegó hoy es rechazado y no registra la reserva
+            $this->post(route('reservas.vuelos.store'), [
+                'nombre' => 'Cliente Demo',
+                'email' => 'cliente@example.com',
+                'documento' => '70112233',
+                'origen' => 'Bangkok',
+                'destino' => 'Buenos Aires',
+                'codigo_vuelo' => 'UA-876',
+                'precio_adulto' => 750,
+                'fecha_viaje' => $hoy,
+                'hora_salida' => '07:15',
+                'adultos' => 1,
+                'menores' => 0,
+                'infantes' => 0,
+            ])->assertSessionHasErrors('fecha_viaje');
+
+            $this->assertSame(0, Reserva::where('user_id', $this->cliente->id)->count());
+
+            // 3. Si existiera una reserva pendiente de un vuelo ya pasado, PagoController bloquea el pago
+            $reservaExpirada = Reserva::create([
+                'user_id' => $this->cliente->id,
+                'tipo_servicio' => 'vuelo',
+                'fecha_viaje' => $hoy,
+                'moneda' => 'USD',
+                'cotizacion' => 750,
+                'num_pasajeros' => 1,
+                'total' => 750,
+                'estado' => 'pendiente',
+                'detalle_servicio' => 'UA-876 · Bangkok → Buenos Aires',
+                'detalle_snapshot' => [
+                    'codigo_vuelo' => 'UA-876',
+                    'hora_salida' => '07:15',
+                    'fecha_salida' => now()->setTime(7, 15)->toIso8601String(),
+                ],
+            ]);
+
+            $this->get(route('pagos.show', $reservaExpirada->id))
+                ->assertOk()
+                ->assertSee('Vuelo no disponible para pago ni check-in')
+                ->assertDontSee('Simular pago aprobado');
+
+            $this->post(route('pagos.simular', $reservaExpirada->id), [
+                'metodo' => 'tarjeta',
+                'resultado' => 'aprobado',
+                'intento_id' => (string) Str::uuid(),
+            ])->assertRedirect(route('pagos.show', $reservaExpirada->id))
+                ->assertSessionHasErrors('vuelo');
+
+            $this->assertSame('pendiente', $reservaExpirada->fresh()->estado);
+
+            // 4. El dashboard coloca Vuelos como pestaña principal activa
+            $this->get(route('dashboard'))
+                ->assertOk()
+                ->assertSee('class="dash-cat-btn is-active" data-target="cat-panel-vuelos"', false)
+                ->assertSee('id="cat-panel-vuelos" class="dash-cat-panel is-active"', false);
+        } finally {
+            $this->travelBack();
+        }
+    }
+
+    public function test_13_vuelo_de_hoy_con_horario_futuro_permite_pagar_y_habilita_checkin(): void
+    {
+        $this->travelTo(now()->startOfDay()->addHours(10));
+
+        try {
+            $this->actingAs($this->cliente);
+            $hoy = now()->format('Y-m-d');
+
+            // Reservar un vuelo hoy a las 22:15 (aún no despega)
+            $this->post(route('reservas.vuelos.store'), [
+                'nombre' => 'Cliente Demo',
+                'email' => 'cliente@example.com',
+                'documento' => '70112233',
+                'origen' => 'Bangkok',
+                'destino' => 'Buenos Aires',
+                'codigo_vuelo' => 'JL-99',
+                'precio_adulto' => 900,
+                'fecha_viaje' => $hoy,
+                'hora_salida' => '22:15',
+                'adultos' => 1,
+                'menores' => 0,
+                'infantes' => 0,
+            ])->assertRedirect();
+
+            $reserva = Reserva::where('user_id', $this->cliente->id)->latest('id')->firstOrFail();
+
+            $this->post(route('pagos.simular', $reserva->id), [
+                'metodo' => 'tarjeta',
+                'resultado' => 'aprobado',
+                'intento_id' => (string) Str::uuid(),
+            ])->assertRedirect();
+
+            $this->assertSame('confirmada', $reserva->fresh()->estado);
+
+            // Check-in habilitado para hoy (22:15) y visible en Dashboard
+            $this->get(route('dashboard'))
+                ->assertOk()
+                ->assertSee('Disponible ahora · Sale hoy (22:15)')
+                ->assertSee('Hacer Check-in');
+        } finally {
+            $this->travelBack();
+        }
     }
 }

@@ -85,7 +85,7 @@ class ReservaClienteController extends Controller
             'documento' => 'required|string|min:4|max:30',
             'tipo_documento' => 'nullable|in:DNI,Pasaporte,CE',
             'paquete_id' => 'required|exists:paquetes,id',
-            'fecha_viaje' => 'required|date',
+            'fecha_viaje' => 'required|date|after_or_equal:today',
             'num_pasajeros' => 'required|integer|min:1|max:10',
             'comentarios' => 'nullable|string|max:500',
             'asientos' => 'nullable|string|max:255',
@@ -417,6 +417,7 @@ class ReservaClienteController extends Controller
         $conTarifaAsientos = $request->boolean('con_tarifa_asientos');
         $cargoAsientos = $conTarifaAsientos ? $this->calcularCargoAsientos($asientos) : 0.0;
         $fechaViaje = $filtros['fecha_viaje'] ?? $vuelo?->fecha_salida?->toDateString() ?? now()->addDays(14)->toDateString();
+        $vueloNoDisponible = $this->mensajeVueloNoDisponible($fechaViaje, $horaSalida);
         $totalEstimado = round(
             $this->calcularTotalVuelo($precioAdulto, $precioMenor, $precioInfante, $impuestos, $adultos, $menores, $infantes) + $cargoAsientos,
             2
@@ -446,6 +447,7 @@ class ReservaClienteController extends Controller
             'conTarifaAsientos',
             'cargoAsientos',
             'fechaViaje',
+            'vueloNoDisponible',
             'totalEstimado',
             'user'
         ));
@@ -500,6 +502,12 @@ class ReservaClienteController extends Controller
         $duracion = $vuelo?->duracion_formateada ?: ($validated['duracion'] ?? null);
         $escalas = $vuelo ? (int) $vuelo->cantidad_escalas : (int) ($validated['escalas'] ?? 0);
         $horaSalida = $validated['hora_salida'] ?? $vuelo?->fecha_salida?->format('H:i');
+
+        if ($avisoHorario = $this->mensajeVueloNoDisponible($validated['fecha_viaje'], $horaSalida)) {
+            return back()
+                ->withErrors(['fecha_viaje' => $avisoHorario])
+                ->withInput();
+        }
 
         $precioAdulto = $vuelo ? (float) $vuelo->precio_adulto : (float) $validated['precio_adulto'];
         $precioMenor = $vuelo && $vuelo->precio_menor !== null
@@ -639,7 +647,7 @@ class ReservaClienteController extends Controller
             'telefono' => ['nullable', 'string', 'max:30'],
             'documento' => ['required', 'string', 'min:4', 'max:30'],
             'oferta_id' => ['required', 'exists:ofertas,id'],
-            'fecha_viaje' => ['required', 'date'],
+            'fecha_viaje' => ['required', 'date', 'after_or_equal:today'],
             'num_pasajeros' => ['required', 'integer', 'min:1', 'max:10'],
             'asientos' => ['nullable', 'string', 'max:255'],
             'con_tarifa_asientos' => ['nullable', 'boolean'],
@@ -741,6 +749,42 @@ class ReservaClienteController extends Controller
                     'cuenta' => 'Debes iniciar sesión como cliente o administrador para reservar.',
                 ])
                 ->withInput();
+        }
+
+        return null;
+    }
+
+    /**
+     * Valida que la fecha y hora de salida de un vuelo o viaje permitan reservar y hacer check-in.
+     */
+    private function mensajeVueloNoDisponible(?string $fechaViaje, ?string $horaSalida = null): ?string
+    {
+        if (empty($fechaViaje)) {
+            return null;
+        }
+
+        try {
+            $fecha = Carbon::parse($fechaViaje)->startOfDay();
+        } catch (\Throwable) {
+            return null;
+        }
+
+        if ($fecha->lt(now()->startOfDay())) {
+            return 'La fecha de salida seleccionada ('.$fecha->format('d/m/Y').') ya transcurrió y no está disponible para reservar ni hacer check-in.';
+        }
+
+        if ($fecha->isToday() && ! empty($horaSalida)) {
+            try {
+                $soloHora = strlen(trim($horaSalida)) > 5
+                    ? Carbon::parse($horaSalida)->format('H:i')
+                    : trim($horaSalida);
+                $salida = Carbon::parse($fecha->toDateString().' '.$soloHora);
+
+                if ($salida->lte(now()->addMinutes(30))) {
+                    return 'Este vuelo para hoy ('.$salida->format('d/m/Y H:i').') ya despegó o cerró su ventana de embarque y check-in. Selecciona un horario futuro o una fecha desde mañana.';
+                }
+            } catch (\Throwable) {
+            }
         }
 
         return null;

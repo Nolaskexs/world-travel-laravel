@@ -73,6 +73,8 @@ class AsientoController extends Controller
                     'nombre' => $p->nombre,
                     'codigo' => 'P'.($index + 1),
                     'asiento' => $p->asiento,
+                    'tipo_asiento' => $p->tipo_asiento ?: 'std',
+                    'tipo_asiento_label' => $p->nombreTipoAsiento(),
                 ];
             }
         } else {
@@ -82,6 +84,8 @@ class AsientoController extends Controller
                     'nombre' => "Pasajero $i",
                     'codigo' => "P$i",
                     'asiento' => null,
+                    'tipo_asiento' => 'std',
+                    'tipo_asiento_label' => 'Normal',
                 ];
             }
         }
@@ -130,8 +134,16 @@ class AsientoController extends Controller
         }
 
         $asientos = $request->input('asientos', []);
-        $asientosLimpios = is_array($asientos) ? array_values(array_filter(array_map('trim', $asientos))) : [];
+        $asientosLimpios = is_array($asientos)
+            ? array_values(array_filter(array_map(fn ($v): string => strtoupper(trim((string) $v)), $asientos)))
+            : [];
         $asientosStr = implode(', ', $asientosLimpios);
+
+        if (count($asientosLimpios) !== count(array_unique($asientosLimpios))) {
+            return redirect()
+                ->route('asientos.index', ['reserva_id' => $reservaId])
+                ->with('error', 'No puedes asignar el mismo asiento a dos pasajeros.');
+        }
 
         $user = auth()->user();
         $reserva = Reserva::with(['pasajeros', 'paquete', 'oferta.paquete', 'vuelo', 'pagos'])->findOrFail((int) $reservaId);
@@ -147,20 +159,65 @@ class AsientoController extends Controller
                 ->with('error', $elegibilidad['mensaje']);
         }
 
+        $catalogoTipos = ReservaPasajero::catalogoTiposAsiento();
+
         if ($reserva->pasajeros->isNotEmpty()) {
+            $asignaciones = [];
+
             foreach ($reserva->pasajeros as $index => $pasajero) {
-                if (isset($asientos[$index]) && trim((string) $asientos[$index]) !== '') {
-                    $pasajero->asiento = strtoupper(trim((string) $asientos[$index]));
-                    $pasajero->save();
+                if (! isset($asientos[$index]) || trim((string) $asientos[$index]) === '') {
+                    continue;
                 }
+
+                $codigo = strtoupper(trim((string) $asientos[$index]));
+                $claseSeat = ReservaPasajero::claseDeAsiento($codigo);
+                $tipoContratado = $pasajero->tipo_asiento ?: 'std';
+
+                if ($claseSeat === null) {
+                    return redirect()
+                        ->route('asientos.index', ['reserva_id' => $reserva->id])
+                        ->with('error', "El asiento {$codigo} no existe en el mapa del avión.");
+                }
+
+                if ($claseSeat !== $tipoContratado) {
+                    $nombreContratado = $catalogoTipos[$tipoContratado]['nombre'] ?? $tipoContratado;
+                    $nombreSeat = $catalogoTipos[$claseSeat]['nombre'] ?? $claseSeat;
+
+                    return redirect()
+                        ->route('asientos.index', ['reserva_id' => $reserva->id])
+                        ->with('error', "{$pasajero->nombre} contrató categoría {$nombreContratado} y no puede seleccionar un asiento {$nombreSeat} ({$codigo}).");
+                }
+
+                $asignaciones[] = ['pasajero' => $pasajero, 'codigo' => $codigo];
+            }
+
+            foreach ($asignaciones as $item) {
+                $item['pasajero']->asiento = $item['codigo'];
+                $item['pasajero']->save();
             }
         } else {
+            foreach ($asientosLimpios as $index => $asientoCodigo) {
+                $claseSeat = ReservaPasajero::claseDeAsiento($asientoCodigo);
+                if ($claseSeat === null) {
+                    return redirect()
+                        ->route('asientos.index', ['reserva_id' => $reserva->id])
+                        ->with('error', "El asiento {$asientoCodigo} no existe en el mapa del avión.");
+                }
+                if ($claseSeat !== 'std') {
+                    return redirect()
+                        ->route('asientos.index', ['reserva_id' => $reserva->id])
+                        ->with('error', "Solo puedes seleccionar asientos de categoría Normal ({$asientoCodigo} corresponde a {$claseSeat}).");
+                }
+            }
+
             foreach ($asientosLimpios as $index => $asientoCodigo) {
                 ReservaPasajero::create([
                     'reserva_id' => $reserva->id,
                     'es_titular' => $index === 0,
                     'nombre' => $user ? $user->name : 'Pasajero '.($index + 1),
                     'documento' => $user?->dni ?? ('DOC-'.rand(10000000, 99999999)),
+                    'tipo_asiento' => 'std',
+                    'precio_asiento' => 0,
                     'asiento' => strtoupper($asientoCodigo),
                 ]);
             }

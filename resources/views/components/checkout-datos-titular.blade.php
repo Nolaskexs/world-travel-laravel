@@ -6,6 +6,8 @@
     'boton' => 'Confirmar Reserva',
     'documentoLabel' => 'Documento (DNI / Pasaporte)',
     'user' => null,
+    'disabled' => false,
+    'warning' => null,
 ])
 
 @php
@@ -20,6 +22,13 @@
             <p>{{ $descripcion }}</p>
         </div>
     </div>
+
+    @if (! empty($warning))
+        <div class="checkout-alerta checkout-alerta--error" role="alert">
+            <strong>Reserva no disponible:</strong>
+            <p style="margin: 6px 0 0;">{{ $warning }}</p>
+        </div>
+    @endif
 
     @if ($errors->any())
         <div class="checkout-alerta checkout-alerta--error">
@@ -92,7 +101,10 @@
             {{ $nota ?? 'Al confirmar, los datos se registrarán de forma real en la base de datos de World Travel. No se realizará ningún cobro.' }}
         </div>
 
-        <button type="submit" class="checkout-submit" id="btnConfirmarReserva">
+        <button type="submit"
+                class="checkout-submit"
+                id="btnConfirmarReserva"
+                @if ($disabled) disabled style="opacity: 0.5; cursor: not-allowed;" @endif>
             {{ $boton }}
             <span aria-hidden="true">&rarr;</span>
         </button>

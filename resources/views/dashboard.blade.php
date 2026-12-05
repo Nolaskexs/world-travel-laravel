@@ -213,12 +213,12 @@
             }
             .user-table-badge {
                 display: inline-block;
-                padding: 4px 10px;
+                padding: 4px 8px;
                 border-radius: 6px;
-                font-size: 11px;
+                font-size: 10.5px;
                 font-weight: 700;
                 text-transform: uppercase;
-                letter-spacing: 0.4px;
+                letter-spacing: 0.35px;
                 white-space: nowrap;
             }
             .badge--confirmada, .badge--checkin, .badge--checkin_realizado {
@@ -321,24 +321,43 @@
                 width: 100%;
                 border-collapse: collapse;
                 text-align: left;
-                min-width: 650px;
             }
             .user-table th {
                 background: #f8fafc;
-                padding: 1rem 1.25rem;
-                font-size: 12px;
+                padding: 0.85rem 0.65rem;
+                font-size: 11px;
                 font-weight: 700;
                 color: #475569;
                 text-transform: uppercase;
-                letter-spacing: 0.5px;
+                letter-spacing: 0.4px;
                 border-bottom: 1px solid #e2e8f0;
+                white-space: nowrap;
             }
             .user-table td {
-                padding: 1.1rem 1.25rem;
-                font-size: 14px;
+                padding: 0.9rem 0.65rem;
+                font-size: 13px;
                 color: #1e293b;
                 border-bottom: 1px solid #f1f5f9;
                 vertical-align: middle;
+            }
+            .user-table th:first-child,
+            .user-table td:first-child {
+                padding-left: 1.1rem;
+            }
+            .user-table th:last-child,
+            .user-table td:last-child {
+                padding-right: 1.1rem;
+            }
+            .user-table-actions {
+                display: flex;
+                flex-direction: column;
+                gap: 5px;
+                align-items: stretch;
+                min-width: 112px;
+            }
+            .user-table-actions a {
+                text-align: center;
+                justify-content: center;
             }
             .user-table tr:last-child td {
                 border-bottom: 0;
@@ -578,6 +597,10 @@
                                             <span style="display: inline-block; padding: 3px 9px; border-radius: 6px; background: #fef3c7; color: #92400e;">
                                                 Check-in: Requiere pago previo
                                             </span>
+                                        @elseif (($viaje['checkin_motivo'] ?? '') === 'vuelo_pasado')
+                                            <span style="display: inline-block; padding: 3px 9px; border-radius: 6px; background: #fee2e2; color: #991b1b;">
+                                                Check-in cerrado (vuelo finalizado)
+                                            </span>
                                         @else
                                             <span style="display: inline-block; padding: 3px 9px; border-radius: 6px; background: #fef3c7; color: #92400e;">
                                                 Check-in: {{ $viaje['checkin_contador'] ?: 'Próximamente' }} (48h antes)
@@ -631,17 +654,17 @@
                 </div>
             </div>
 
-            <!-- Botones de Categoría estilo Header -->
+            <!-- Botones de Categoría estilo Header (Vuelos primero por defecto) -->
             <div style="display: flex; gap: 8px; margin-bottom: 20px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none;">
-                <button type="button" class="dash-cat-btn is-active" data-target="cat-panel-paquetes">
-                    <svg class="i" style="width: 15px; height: 15px;"><use href="#i-bag"/></svg>
-                    <span>Paquetes</span>
-                    <span class="dash-cat-badge">{{ count($categoriasReservas['paquetes'] ?? []) }}</span>
-                </button>
-                <button type="button" class="dash-cat-btn" data-target="cat-panel-vuelos">
+                <button type="button" class="dash-cat-btn is-active" data-target="cat-panel-vuelos">
                     <svg class="i" style="width: 15px; height: 15px;"><use href="#i-plane"/></svg>
                     <span>Vuelos</span>
                     <span class="dash-cat-badge">{{ count($categoriasReservas['vuelos'] ?? []) }}</span>
+                </button>
+                <button type="button" class="dash-cat-btn" data-target="cat-panel-paquetes">
+                    <svg class="i" style="width: 15px; height: 15px;"><use href="#i-bag"/></svg>
+                    <span>Paquetes</span>
+                    <span class="dash-cat-badge">{{ count($categoriasReservas['paquetes'] ?? []) }}</span>
                 </button>
                 <button type="button" class="dash-cat-btn" data-target="cat-panel-alojamientos">
                     <svg class="i" style="width: 15px; height: 15px;"><use href="#i-suit"/></svg>
@@ -656,7 +679,7 @@
             </div>
 
             <!-- PANEL 1: VUELOS -->
-            <div id="cat-panel-vuelos" class="dash-cat-panel" style="display: none;">
+            <div id="cat-panel-vuelos" class="dash-cat-panel is-active" style="display: block;">
                 @if (($categoriasReservas['vuelos'] ?? collect())->isEmpty())
                     <div class="user-empty" style="padding: 35px 20px;">
                         <h3>No tienes reservas de vuelos</h3>
@@ -702,9 +725,9 @@
                                         <td>{{ $res->fecha_viaje ? \Carbon\Carbon::parse($res->fecha_viaje)->format('d/m/Y') : '—' }}</td>
                                         <td>
                                             @if ($res->pasajeros->isNotEmpty())
-                                                <div style="display: flex; flex-direction: column; gap: 4px; min-width: 130px;">
+                                                <div style="display: flex; flex-direction: column; gap: 3px;">
                                                     @foreach ($res->pasajeros as $p)
-                                                        <span style="font-size: 13px; font-weight: 600; color: #1e293b;">{{ $p->nombre }}</span>
+                                                        <span style="font-size: 12.5px; font-weight: 600; color: #1e293b;">{{ $p->nombre }}</span>
                                                     @endforeach
                                                 </div>
                                             @else
@@ -754,17 +777,28 @@
                                                         Hacer Check-in
                                                     </a>
                                                 </div>
+                                            @elseif (($checkinRes['motivo'] ?? '') === 'vuelo_pasado')
+                                                <span class="user-table-badge badge--cancelada">Vuelo finalizado</span>
+                                                @if (!empty($checkinRes['fecha_salida']))
+                                                    <small style="display: block; font-size: 10.5px; color: #64748b; margin-top: 3px;">
+                                                        Salió el {{ $checkinRes['fecha_salida']->format('d/m/Y H:i') }}
+                                                    </small>
+                                                @endif
                                             @else
                                                 <span class="user-table-badge badge--pendiente">{{ $checkinRes['contador_texto'] ?? $checkinRes['etiqueta'] }}</span>
-                                                @if (!empty($checkinRes['disponible_desde']))
+                                                @if (($checkinRes['motivo'] ?? '') === 'fuera_de_periodo' && !empty($checkinRes['disponible_desde']))
                                                     <small style="display: block; font-size: 10.5px; color: #64748b; margin-top: 3px;">
                                                         Abre el {{ $checkinRes['disponible_desde']->format('d/m/Y H:i') }}
+                                                    </small>
+                                                @elseif ($res->estado === 'pendiente')
+                                                    <small style="display: block; font-size: 10.5px; color: #64748b; margin-top: 3px;">
+                                                        Paga para habilitar
                                                     </small>
                                                 @endif
                                             @endif
                                         </td>
                                         <td>
-                                            <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+                                            <div class="user-table-actions">
                                                 @if ($res->estado === 'pendiente')
                                                     <a href="{{ route('pagos.show', $res->id) }}" class="btn-dark" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; background: #0284c7; white-space: nowrap;">
                                                         Pagar Reserva
@@ -839,7 +873,7 @@
                                             @php
                                                 $pagoAprobadoAloj = $res->pagos->first(fn ($p) => $p->estado === 'aprobado' && $p->proveedor === 'simulador');
                                             @endphp
-                                            <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+                                            <div class="user-table-actions">
                                                 @if ($res->estado === 'pendiente')
                                                     <a href="{{ route('pagos.show', $res->id) }}" class="btn-dark" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; background: #0284c7;">
                                                         Pagar
@@ -865,7 +899,7 @@
             </div>
 
             <!-- PANEL 3: PAQUETES -->
-            <div id="cat-panel-paquetes" class="dash-cat-panel is-active">
+            <div id="cat-panel-paquetes" class="dash-cat-panel" style="display: none;">
                 @if (($categoriasReservas['paquetes'] ?? collect())->isEmpty())
                     <div class="user-empty" style="padding: 35px 20px;">
                         <h3>No tienes reservas de paquetes</h3>
@@ -920,9 +954,9 @@
                                         <td>{{ $res->fecha_viaje ? \Carbon\Carbon::parse($res->fecha_viaje)->format('d/m/Y') : '—' }}</td>
                                         <td>
                                             @if ($res->pasajeros->isNotEmpty())
-                                                <div style="display: flex; flex-direction: column; gap: 4px; min-width: 130px;">
+                                                <div style="display: flex; flex-direction: column; gap: 3px;">
                                                     @foreach ($res->pasajeros as $p)
-                                                        <span style="font-size: 13px; font-weight: 600; color: #1e293b;">{{ $p->nombre }}</span>
+                                                        <span style="font-size: 12.5px; font-weight: 600; color: #1e293b;">{{ $p->nombre }}</span>
                                                     @endforeach
                                                 </div>
                                             @else
@@ -975,9 +1009,16 @@
                                                         Hacer Check-in
                                                     </a>
                                                 </div>
+                                            @elseif (($checkinRes['motivo'] ?? '') === 'vuelo_pasado')
+                                                <span class="user-table-badge badge--cancelada">Vuelo finalizado</span>
+                                                @if (!empty($checkinRes['fecha_salida']))
+                                                    <small style="display: block; font-size: 10.5px; color: #64748b; margin-top: 3px;">
+                                                        Salió el {{ $checkinRes['fecha_salida']->format('d/m/Y H:i') }}
+                                                    </small>
+                                                @endif
                                             @else
                                                 <span class="user-table-badge badge--pendiente">{{ $checkinRes['contador_texto'] ?? $checkinRes['etiqueta'] }}</span>
-                                                @if (!empty($checkinRes['disponible_desde']))
+                                                @if (($checkinRes['motivo'] ?? '') === 'fuera_de_periodo' && !empty($checkinRes['disponible_desde']))
                                                     <small style="display: block; font-size: 10.5px; color: #64748b; margin-top: 3px;">
                                                         Abre el {{ $checkinRes['disponible_desde']->format('d/m/Y H:i') }}
                                                     </small>
@@ -989,7 +1030,7 @@
                                             @endif
                                         </td>
                                         <td>
-                                            <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+                                            <div class="user-table-actions">
                                                 @if ($res->estado === 'pendiente')
                                                     <a href="{{ route('pagos.show', $res->id) }}" class="btn-dark" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; background: #0284c7; white-space: nowrap;">
                                                         Pagar Reserva
@@ -1060,9 +1101,9 @@
                                         <td>{{ $res->fecha_viaje ? \Carbon\Carbon::parse($res->fecha_viaje)->format('d/m/Y') : '—' }}</td>
                                         <td>
                                             @if ($res->pasajeros->isNotEmpty())
-                                                <div style="display: flex; flex-direction: column; gap: 4px; min-width: 130px;">
+                                                <div style="display: flex; flex-direction: column; gap: 3px;">
                                                     @foreach ($res->pasajeros as $p)
-                                                        <span style="font-size: 13px; font-weight: 600; color: #1e293b;">{{ $p->nombre }}</span>
+                                                        <span style="font-size: 12.5px; font-weight: 600; color: #1e293b;">{{ $p->nombre }}</span>
                                                     @endforeach
                                                 </div>
                                             @else
@@ -1114,17 +1155,28 @@
                                                         Hacer Check-in
                                                     </a>
                                                 </div>
+                                            @elseif (($checkinRes['motivo'] ?? '') === 'vuelo_pasado')
+                                                <span class="user-table-badge badge--cancelada">Vuelo finalizado</span>
+                                                @if (!empty($checkinRes['fecha_salida']))
+                                                    <small style="display: block; font-size: 10.5px; color: #64748b; margin-top: 3px;">
+                                                        Salió el {{ $checkinRes['fecha_salida']->format('d/m/Y H:i') }}
+                                                    </small>
+                                                @endif
                                             @else
                                                 <span class="user-table-badge badge--pendiente">{{ $checkinRes['contador_texto'] ?? $checkinRes['etiqueta'] }}</span>
-                                                @if (!empty($checkinRes['disponible_desde']))
+                                                @if (($checkinRes['motivo'] ?? '') === 'fuera_de_periodo' && !empty($checkinRes['disponible_desde']))
                                                     <small style="display: block; font-size: 10.5px; color: #64748b; margin-top: 3px;">
                                                         Abre el {{ $checkinRes['disponible_desde']->format('d/m/Y H:i') }}
+                                                    </small>
+                                                @elseif ($res->estado === 'pendiente')
+                                                    <small style="display: block; font-size: 10.5px; color: #64748b; margin-top: 3px;">
+                                                        Paga para habilitar
                                                     </small>
                                                 @endif
                                             @endif
                                         </td>
                                         <td>
-                                            <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
+                                            <div class="user-table-actions">
                                                 @if ($res->estado === 'pendiente')
                                                     <a href="{{ route('pagos.show', $res->id) }}" class="btn-dark" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; background: #0284c7; white-space: nowrap;">
                                                         Pagar Reserva

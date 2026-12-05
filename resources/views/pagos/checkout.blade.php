@@ -36,9 +36,30 @@
                 <p><strong>Asientos asignados:</strong> <span style="display: inline-block; padding: 3px 9px; background: #e0f2fe; color: #0284c7; border-radius: 6px; font-weight: 700;">{{ $asientosCheck->implode(', ') }}</span></p>
             @endif
 
+            @if ($incluyeVuelo && $reserva->pasajeros->isNotEmpty() && $reserva->estado !== 'pendiente')
+                <div style="margin-top: 12px; padding: 12px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 10px;">
+                    <strong style="display: block; font-size: 13px; color: #0f172a; margin-bottom: 6px;">Categorías de asiento contratadas:</strong>
+                    <ul style="list-style: none; padding: 0; margin: 0; display: grid; gap: 6px;">
+                        @foreach ($reserva->pasajeros as $pax)
+                            <li style="display: flex; justify-content: space-between; font-size: 13px; color: #334155;">
+                                <span>{{ $pax->nombre }} @if($pax->asiento) <strong style="color:#0284c7;">({{ $pax->asiento }})</strong> @endif</span>
+                                <span>
+                                    <strong>{{ $pax->nombreTipoAsiento() }}</strong>
+                                    @if ((float) $pax->precio_asiento > 0)
+                                        (+{{ $moneda }} {{ number_format((float) $pax->precio_asiento, 2) }})
+                                    @else
+                                        (Incluido)
+                                    @endif
+                                </span>
+                            </li>
+                        @endforeach
+                    </ul>
+                </div>
+            @endif
+
             <hr style="margin:24px 0;">
 
-            <h2 style="color:#0b1c27; margin-bottom: 12px;">
+            <h2 id="checkout-header-total" style="color:#0b1c27; margin-bottom: 12px;">
                 {{ $moneda }}
                 {{ number_format($reserva->total, 2) }}
             </h2>
@@ -79,21 +100,130 @@
                     </a>
                 </div>
 
-            @elseif($reserva->estado === 'pendiente')
+            @elseif($reserva->estado === 'pendiente' && ! ($vueloDisponible ?? true))
 
-                <h3 style="margin-top:30px;">
-                    Selecciona tu método de pago
-                </h3>
+                <div style="margin-top: 24px; padding: 18px 20px; background: #fef2f2; border: 1px solid #fecaca; border-radius: 12px; color: #991b1b;">
+                    <strong style="display: block; font-size: 15px; margin-bottom: 6px;">
+                        Vuelo no disponible para pago ni check-in
+                    </strong>
+                    <p style="margin: 0 0 14px; font-size: 14px; line-height: 1.5;">
+                        {{ $avisoVueloNoDisponible }}
+                    </p>
+                    <div style="display: flex; flex-wrap: wrap; gap: 10px;">
+                        <a href="{{ route('search') }}" style="display: inline-block; padding: 10px 16px; background: #0b1c27; color: #fff; border-radius: 8px; font-weight: 600; text-decoration: none; font-size: 13.5px;">
+                            Buscar otro vuelo
+                        </a>
+                        <a href="{{ route('dashboard') }}" style="display: inline-block; padding: 10px 16px; background: #fff; color: #0b1c27; border: 1px solid #cbd5e1; border-radius: 8px; font-weight: 600; text-decoration: none; font-size: 13.5px;">
+                            Volver a Mis Viajes
+                        </a>
+                    </div>
+                </div>
+
+            @elseif($reserva->estado === 'pendiente')
 
                 <form method="POST"
                       action="{{ route('pagos.simular', $reserva->id) }}"
-                      style="margin-top:20px;">
+                      style="margin-top:24px;">
 
                     @csrf
 
                     <input type="hidden"
                            name="intento_id"
                            value="{{ $intentoId }}">
+
+                    @if ($incluyeVuelo)
+                        @php
+                            $pasajerosCheckout = $reserva->pasajeros->isNotEmpty()
+                                ? $reserva->pasajeros->values()->map(fn ($p, $idx) => [
+                                    'clave' => (string) $p->id,
+                                    'numero' => $idx + 1,
+                                    'nombre' => $p->nombre ?: 'Pasajero ' . ($idx + 1),
+                                    'es_titular' => (bool) $p->es_titular,
+                                    'tipo_actual' => old('tipos_asiento.' . $p->id, $p->tipo_asiento ?: 'std'),
+                                ])
+                                : collect(range(0, max(1, (int) $reserva->num_pasajeros) - 1))->map(fn ($idx) => [
+                                    'clave' => 'new_' . $idx,
+                                    'numero' => $idx + 1,
+                                    'nombre' => 'Pasajero ' . ($idx + 1),
+                                    'es_titular' => $idx === 0,
+                                    'tipo_actual' => old('tipos_asiento.new_' . $idx, 'std'),
+                                ]);
+                        @endphp
+
+                        <div style="margin-bottom: 26px; padding: 18px; border: 1px solid #cbd5e1; border-radius: 12px; background: #f8fafc;"
+                             id="seat-type-selector"
+                             data-base-amount="{{ number_format($montoBase, 2, '.', '') }}"
+                             data-currency="{{ $moneda }}">
+                            <h3 style="margin: 0 0 6px; color: #0f172a;">
+                                1. Tipo de asiento por pasajero
+                            </h3>
+                            <p style="margin: 0 0 14px; font-size: 13px; color: #475569; line-height: 1.45;">
+                                Selecciona el tipo de asiento que deseas pagar para cada viajero. La ubicación exacta en el avión se elegirá en el <strong>Check-in</strong> (48h antes del vuelo).
+                            </p>
+
+                            <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px;">
+                                @foreach ($tiposAsiento as $codigo => $infoTipo)
+                                    <span style="display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: {{ $codigo === 'biz' ? '#fef3c7' : ($codigo === 'xl' ? '#e0f2fe' : '#e2e8f0') }}; color: {{ $codigo === 'biz' ? '#92400e' : ($codigo === 'xl' ? '#075985' : '#334155') }};">
+                                        {{ $infoTipo['nombre'] }}:
+                                        {{ (float) $infoTipo['precio'] > 0 ? '+'.$moneda.' '.number_format((float) $infoTipo['precio'], 2) : 'Incluido' }}
+                                    </span>
+                                @endforeach
+                            </div>
+
+                            <div style="display: grid; gap: 10px;">
+                                @foreach ($pasajerosCheckout as $itemPax)
+                                    @php
+                                        $precioActual = (float) ($tiposAsiento[$itemPax['tipo_actual']]['precio'] ?? 0);
+                                    @endphp
+                                    <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px;">
+                                        <div>
+                                            <div style="font-weight: 700; color: #0f172a; font-size: 14px;">
+                                                {{ $itemPax['numero'] }}. {{ $itemPax['nombre'] }}
+                                                @if ($itemPax['es_titular'])
+                                                    <span style="margin-left: 6px; padding: 2px 7px; font-size: 11px; border-radius: 999px; background: #dbeafe; color: #1d4ed8; font-weight: 600;">Titular</span>
+                                                @endif
+                                            </div>
+                                            <div style="font-size: 12px; color: #64748b; margin-top: 2px;" data-row-price-label>
+                                                {{ $precioActual > 0 ? '+'.$moneda.' '.number_format($precioActual, 2) : 'Sin cargo adicional (Incluido)' }}
+                                            </div>
+                                        </div>
+
+                                        <select name="tipos_asiento[{{ $itemPax['clave'] }}]"
+                                                aria-label="Tipo de asiento para {{ $itemPax['nombre'] }}"
+                                                data-seat-type-select
+                                                style="min-width: 240px; padding: 9px 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; font-weight: 600; color: #0f172a; background: #fff;">
+                                            @foreach ($tiposAsiento as $codigo => $infoTipo)
+                                                <option value="{{ $codigo }}"
+                                                        data-price="{{ number_format((float) $infoTipo['precio'], 2, '.', '') }}"
+                                                        @selected($itemPax['tipo_actual'] === $codigo)>
+                                                    {{ $infoTipo['nombre'] }} — {{ (float) $infoTipo['precio'] > 0 ? '+'.$moneda.' '.number_format((float) $infoTipo['precio'], 2) : 'US$ 0.00 (Incluido)' }}
+                                                </option>
+                                            @endforeach
+                                        </select>
+                                    </div>
+                                @endforeach
+                            </div>
+
+                            <div style="margin-top: 14px; padding-top: 12px; border-top: 1px dashed #cbd5e1; display: grid; gap: 4px; font-size: 14px; color: #334155;">
+                                <div style="display: flex; justify-content: space-between;">
+                                    <span>Reserva base ({{ $reserva->num_pasajeros }} {{ $reserva->num_pasajeros === 1 ? 'pasajero' : 'pasajeros' }}):</span>
+                                    <strong>{{ $moneda }} {{ number_format($montoBase, 2) }}</strong>
+                                </div>
+                                <div style="display: flex; justify-content: space-between;">
+                                    <span>Suplemento por tipo de asiento:</span>
+                                    <strong id="seat-supplement-display">{{ $moneda }} {{ number_format($suplementoAsientos, 2) }}</strong>
+                                </div>
+                                <div style="display: flex; justify-content: space-between; font-size: 16px; color: #0b1c27; margin-top: 4px;">
+                                    <strong>Total final a pagar:</strong>
+                                    <strong id="checkout-total-display">{{ $moneda }} {{ number_format($reserva->total, 2) }}</strong>
+                                </div>
+                            </div>
+                        </div>
+                    @endif
+
+                    <h3 style="margin-top:20px;">
+                        {{ $incluyeVuelo ? '2. Selecciona tu método de pago' : 'Selecciona tu método de pago' }}
+                    </h3>
 
                     <div style="display:grid;gap:12px;">
 
@@ -177,4 +307,60 @@
 
         </div>
     </section>
+
+    @if ($reserva->estado === 'pendiente' && $incluyeVuelo)
+        <script>
+            document.addEventListener('DOMContentLoaded', () => {
+                const container = document.getElementById('seat-type-selector');
+                if (!container) {
+                    return;
+                }
+
+                const baseAmount = parseFloat(container.dataset.baseAmount || '0');
+                const currency = container.dataset.currency || 'USD';
+                const selects = container.querySelectorAll('[data-seat-type-select]');
+                const supplementDisplay = document.getElementById('seat-supplement-display');
+                const totalDisplay = document.getElementById('checkout-total-display');
+                const headerTotal = document.getElementById('checkout-header-total');
+
+                const formatMoney = (value) => `${currency} ${value.toLocaleString('en-US', {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                })}`;
+
+                const recalculate = () => {
+                    let supplement = 0;
+
+                    selects.forEach((select) => {
+                        const selectedOption = select.options[select.selectedIndex];
+                        const price = parseFloat(selectedOption?.dataset.price || '0');
+                        supplement += price;
+
+                        const row = select.closest('div');
+                        const rowLabel = row?.querySelector('[data-row-price-label]');
+                        if (rowLabel) {
+                            rowLabel.textContent = price > 0
+                                ? `+${formatMoney(price)}`
+                                : 'Sin cargo adicional (Incluido)';
+                        }
+                    });
+
+                    const finalTotal = baseAmount + supplement;
+
+                    if (supplementDisplay) {
+                        supplementDisplay.textContent = formatMoney(supplement);
+                    }
+                    if (totalDisplay) {
+                        totalDisplay.textContent = formatMoney(finalTotal);
+                    }
+                    if (headerTotal) {
+                        headerTotal.textContent = formatMoney(finalTotal);
+                    }
+                };
+
+                selects.forEach((select) => select.addEventListener('change', recalculate));
+                recalculate();
+            });
+        </script>
+    @endif
 </x-layout>

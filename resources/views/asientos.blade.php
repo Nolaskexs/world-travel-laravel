@@ -156,6 +156,7 @@
                                 @else
                                     <button type="button" class="seat seat--{{ $c['clase'] }}"
                                             data-seat="{{ $c['code'] }}" data-type="{{ $c['clase'] }}" data-price="{{ $c['precio'] }}"
+                                            data-initially-taken="{{ $c['ocupado'] ? '1' : '0' }}"
                                             aria-pressed="false" @disabled($c['ocupado'])
                                             aria-label="Asiento {{ $c['code'] }}, {{ $nombresClase[$c['clase']] }}{{ $c['ocupado'] ? ', no disponible' : '' }}">
                                         @if ($c['clase'] === 'xl')<span class="seat__tag" aria-hidden="true">XL</span>@endif
@@ -194,19 +195,38 @@
 
                 <div class="notice" role="note" data-notice>
                     <svg class="i"><use href="#i-alert"/></svg>
-                    <p>Selecciona un pasajero y luego haz clic en su asiento preferido dentro del mapa del avión.</p>
+                    <p>Selecciona un pasajero para habilitar únicamente los asientos de la categoría que pagó en su compra (Normal, Asiento XL o VIP).</p>
                     <button type="button" data-notice-close aria-label="Cerrar aviso"><svg class="i"><use href="#i-x"/></svg></button>
                 </div>
 
+                @if (session('error'))
+                    <div style="padding:.75rem .9rem;border-radius:10px;background:#fef2f2;border:1px solid #fecaca;color:#991b1b;font-size:.82rem;">
+                        {{ session('error') }}
+                    </div>
+                @endif
+
                 <ul class="pax-list">
                     @foreach ($pasajeros as $i => $p)
-                        <li class="pax" data-pax data-name="{{ $p['nombre'] }}" data-code="{{ $p['codigo'] }}" data-initial-seat="{{ $p['asiento'] }}">
-                            <span class="pax__tag">Estás seleccionando asiento para:</span>
+                        @php
+                            $tipoPax = $p['tipo_asiento'] ?? 'std';
+                            $tipoLabel = $p['tipo_asiento_label'] ?? 'Normal';
+                        @endphp
+                        <li class="pax"
+                            data-pax
+                            data-name="{{ $p['nombre'] }}"
+                            data-code="{{ $p['codigo'] }}"
+                            data-initial-seat="{{ $p['asiento'] }}"
+                            data-seat-type="{{ $tipoPax }}"
+                            data-seat-type-label="{{ $tipoLabel }}">
+                            <span class="pax__tag">Estás seleccionando asiento ({{ $tipoLabel }}) para:</span>
                             <button class="pax__btn" type="button" aria-pressed="false">
                                 <span class="pax__seat" data-pax-seat>{{ $p['asiento'] ?? '--' }}</span>
                                 <span class="pax__txt">
                                     <strong class="trunc">{{ $p['nombre'] }}</strong>
-                                    <small class="trunc" data-pax-sub>{{ $p['asiento'] ? 'Asiento ' . $p['asiento'] : 'Sin selección' }}</small>
+                                    <small class="trunc" data-pax-sub>{{ $p['asiento'] ? 'Asiento ' . $p['asiento'] . ' · ' . $tipoLabel : 'Pagado: ' . $tipoLabel . ' · Sin selección' }}</small>
+                                </span>
+                                <span style="flex:none;padding:3px 8px;border-radius:999px;font-size:11px;font-weight:700;background:{{ $tipoPax === 'biz' ? '#fef3c7' : ($tipoPax === 'xl' ? '#e0f2fe' : '#f1f5f9') }};color:{{ $tipoPax === 'biz' ? '#92400e' : ($tipoPax === 'xl' ? '#075985' : '#334155') }};">
+                                    {{ $tipoPax === 'biz' ? 'VIP' : ($tipoPax === 'xl' ? 'XL' : 'Normal') }}
                                 </span>
                             </button>
                         </li>
@@ -221,7 +241,7 @@
 
             <div class="summary">
                 <button class="summary__toggle" type="button" aria-expanded="true" aria-controls="breakdown">
-                    <span>Precio total asientos <svg class="i"><use href="#i-down"/></svg></span>
+                    <span>Cargo adicional Check-in <svg class="i"><use href="#i-down"/></svg></span>
                     <strong data-total>{{ $moneda }} 0.00</strong>
                 </button>
                 <dl class="breakdown" id="breakdown">

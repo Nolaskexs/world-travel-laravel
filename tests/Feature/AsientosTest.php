@@ -130,13 +130,68 @@ class AsientosTest extends TestCase
 
         $response = $this->actingAs($user)->post('/asientos', [
             'reserva_id' => $reserva->id,
-            'asientos' => ['12A', '12C'],
+            'asientos' => ['14C', '14D'],
         ]);
 
         $response->assertRedirect(route('checkin.show', $reserva->id));
         $response->assertSessionHas('success');
 
-        $this->assertEquals('12A', $p1->fresh()->asiento);
-        $this->assertEquals('12C', $p2->fresh()->asiento);
+        $this->assertEquals('14C', $p1->fresh()->asiento);
+        $this->assertEquals('14D', $p2->fresh()->asiento);
+    }
+
+    public function test_no_permite_elegir_asiento_vip_si_pasajero_pago_normal(): void
+    {
+        $user = User::factory()->create(['rol' => 'cliente']);
+        $reserva = $this->crearReservaElegible($user);
+
+        $p1 = ReservaPasajero::create([
+            'reserva_id' => $reserva->id,
+            'nombre' => 'Juan Pérez',
+            'documento' => '71829304',
+            'tipo_asiento' => 'std',
+            'precio_asiento' => 0,
+        ]);
+
+        $response = $this->actingAs($user)->post('/asientos', [
+            'reserva_id' => $reserva->id,
+            'asientos' => ['1D'],
+        ]);
+
+        $response->assertRedirect(route('asientos.index', ['reserva_id' => $reserva->id]));
+        $response->assertSessionHas('error');
+        $this->assertNull($p1->fresh()->asiento);
+    }
+
+    public function test_permite_elegir_asiento_vip_y_normal_segun_categoria_pagada(): void
+    {
+        $user = User::factory()->create(['rol' => 'cliente']);
+        $reserva = $this->crearReservaElegible($user);
+
+        $p1 = ReservaPasajero::create([
+            'reserva_id' => $reserva->id,
+            'nombre' => 'Juan Pérez',
+            'documento' => '71829304',
+            'tipo_asiento' => 'biz',
+            'precio_asiento' => 120.00,
+        ]);
+        $p2 = ReservaPasajero::create([
+            'reserva_id' => $reserva->id,
+            'nombre' => 'María Gómez',
+            'documento' => '72918273',
+            'tipo_asiento' => 'std',
+            'precio_asiento' => 0.00,
+        ]);
+
+        $response = $this->actingAs($user)->post('/asientos', [
+            'reserva_id' => $reserva->id,
+            'asientos' => ['1D', '14C'],
+        ]);
+
+        $response->assertRedirect(route('checkin.show', $reserva->id));
+        $response->assertSessionHas('success');
+
+        $this->assertEquals('1D', $p1->fresh()->asiento);
+        $this->assertEquals('14C', $p2->fresh()->asiento);
     }
 }

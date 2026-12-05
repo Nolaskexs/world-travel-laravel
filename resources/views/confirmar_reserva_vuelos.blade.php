@@ -35,6 +35,8 @@
                 <x-checkout-datos-titular
                     action="{{ route('reservas.vuelos.store') }}"
                     :user="$user"
+                    :disabled="!empty($vueloNoDisponible)"
+                    :warning="$vueloNoDisponible ?? null"
                     titulo="Información del pasajero principal"
                     descripcion="Ingresa los datos del responsable de la reserva del vuelo."
                     boton="Continuar al pago"

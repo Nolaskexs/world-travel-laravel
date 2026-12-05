@@ -341,6 +341,12 @@
                                                         Pasajero {{ $idx + 1 }}
                                                     </span>
                                                 @endif
+                                                @php
+                                                    $tipoPaxCheckin = $pasajero->tipo_asiento ?: 'std';
+                                                @endphp
+                                                <span style="font-size: 11px; background: {{ $tipoPaxCheckin === 'biz' ? '#fef3c7' : ($tipoPaxCheckin === 'xl' ? '#e0f2fe' : '#f1f5f9') }}; color: {{ $tipoPaxCheckin === 'biz' ? '#92400e' : ($tipoPaxCheckin === 'xl' ? '#075985' : '#334155') }}; padding: 2px 8px; border-radius: 999px; font-weight: 700; margin-left: 4px;">
+                                                    {{ $pasajero->nombreTipoAsiento() }}
+                                                </span>
                                             </div>
                                             @if ($pasajero->asiento)
                                                 <span style="padding: 6px 12px; background: #dcfce7; color: #166534; border-radius: 8px; font-weight: 800; font-size: 13px;">

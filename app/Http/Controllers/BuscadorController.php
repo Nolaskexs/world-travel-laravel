@@ -15,8 +15,8 @@ class BuscadorController extends Controller
         $originRaw = trim((string) $request->query('origin', ''));
         $destinationRaw = trim((string) $request->query('destination', ''));
         $trip = $request->query('trip', 'round');
-        $start = $request->query('start', '2026-11-13');
-        $end = $request->query('end', '2026-11-20');
+        $start = $request->query('start', now()->addDay()->format('Y-m-d'));
+        $end = $request->query('end', now()->addDays(8)->format('Y-m-d'));
         $adults = max(1, (int) $request->query('adults', 3));
         $kids = max(0, (int) $request->query('kids', 0));
         $infants = max(0, (int) $request->query('infants', 0));
@@ -153,15 +153,40 @@ class BuscadorController extends Controller
         } catch (\Throwable $e) {
         }
 
-        // Si la búsqueda está incompleta (sin origen y/o sin destino), no generar vuelos ficticios
-        if ($busquedaIncompleta) {
+        $fechaSalidaConsulta = null;
+        $fechaEsPasada = false;
+        if (! $busquedaIncompleta && $request->filled('start')) {
+            try {
+                $fechaSalidaConsulta = Carbon::parse((string) $start);
+                if ($fechaSalidaConsulta->lt(now()->startOfDay())) {
+                    $fechaEsPasada = true;
+                    $avisoBusqueda = 'La fecha de salida seleccionada ('.$fechaSalidaConsulta->format('d/m/Y').') ya transcurrió. Elige una fecha desde hoy en adelante para encontrar vuelos disponibles.';
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        // Si la búsqueda está incompleta (sin origen y/o sin destino) o la fecha ya pasó, no generar vuelos
+        if ($busquedaIncompleta || $fechaEsPasada) {
             $vuelosData = collect();
             $origenNom = $isOriginEmpty ? '' : $origenNom;
             $origenIata = $isOriginEmpty ? '' : $origenIata;
             $destinoNom = $isDestEmpty ? '' : $destinoNom;
             $destinoIata = $isDestEmpty ? '' : $destinoIata;
         } elseif ($vuelosBd->isNotEmpty()) {
-            $vuelosData = $vuelosBd->map(function ($v) {
+            $vuelosMapeados = $vuelosBd->map(function ($v) use ($fechaSalidaConsulta) {
+                $fechaSalidaVuelo = $v->fecha_salida;
+                $fechaLlegadaVuelo = $v->fecha_llegada;
+
+                if ($fechaSalidaConsulta && $fechaSalidaVuelo) {
+                    $fechaSalidaAjustada = Carbon::parse($fechaSalidaConsulta->toDateString().' '.$fechaSalidaVuelo->format('H:i:s'));
+                    $fechaLlegadaAjustada = $v->duracion_minutos
+                        ? $fechaSalidaAjustada->copy()->addMinutes((int) $v->duracion_minutos)
+                        : $fechaLlegadaVuelo;
+                    $fechaSalidaVuelo = $fechaSalidaAjustada;
+                    $fechaLlegadaVuelo = $fechaLlegadaAjustada;
+                }
+
                 return [
                     'id' => $v->id,
                     'vuelo_db_id' => $v->id,
@@ -177,8 +202,8 @@ class BuscadorController extends Controller
                         'codigo_iata' => $v->destino->codigo_iata ?? '',
                         'aeropuerto' => $v->destino->aeropuerto ?? '',
                     ],
-                    'fecha_salida' => $v->fecha_salida?->format('Y-m-d H:i'),
-                    'fecha_llegada' => $v->fecha_llegada?->format('Y-m-d H:i'),
+                    'fecha_salida' => $fechaSalidaVuelo?->format('Y-m-d H:i'),
+                    'fecha_llegada' => $fechaLlegadaVuelo?->format('Y-m-d H:i'),
                     'duracion_minutos' => $v->duracion_minutos,
                     'duracion_formateada' => $v->duracion_formateada,
                     'dias_diferencia' => $v->dias_diferencia,
@@ -212,6 +237,22 @@ class BuscadorController extends Controller
                     }),
                 ];
             });
+
+            if ($fechaSalidaConsulta && $fechaSalidaConsulta->isToday()) {
+                $vuelosMapeados = $vuelosMapeados->filter(function (array $item): bool {
+                    if (empty($item['fecha_salida'])) {
+                        return true;
+                    }
+
+                    return Carbon::parse($item['fecha_salida'])->gt(now()->addMinutes(30));
+                })->values();
+
+                if ($vuelosMapeados->isEmpty() && empty($avisoBusqueda)) {
+                    $avisoBusqueda = 'Los vuelos disponibles para hoy en esta ruta ya despegaron o cerraron su ventana de reserva y check-in. Selecciona una fecha desde mañana para continuar.';
+                }
+            }
+
+            $vuelosData = $vuelosMapeados;
         } else {
             // Generar resultados realistas dinámicos para la ruta buscada (ej. Tokio -> Arequipa)
             $vuelosData = $this->generarVuelosDinamicos(
@@ -224,6 +265,10 @@ class BuscadorController extends Controller
                 $start,
                 $end
             );
+
+            if ($fechaSalidaConsulta && $fechaSalidaConsulta->isToday() && $vuelosData->isEmpty() && empty($avisoBusqueda)) {
+                $avisoBusqueda = 'Los vuelos disponibles para hoy en esta ruta ya despegaron o cerraron su ventana de reserva y check-in. Selecciona una fecha desde mañana para continuar.';
+            }
         }
 
         // Formato para JavaScript (CITIES)
@@ -655,6 +700,9 @@ class BuscadorController extends Controller
         return collect($plantillas)->map(function ($p, $idx) use ($origNom, $origIata, $origAero, $destNom, $destIata, $destAero, $fechaSalidaBase) {
             $h = explode(':', $p['hora_salida']);
             $salida = $fechaSalidaBase->copy()->setTime((int) $h[0], (int) $h[1], 0);
+            if ($fechaSalidaBase->isToday() && $salida->lte(now()->addMinutes(30))) {
+                return null;
+            }
             $llegada = $salida->copy()->addMinutes($p['duracion']);
             $horas = intdiv($p['duracion'], 60);
             $minutos = $p['duracion'] % 60;
@@ -748,6 +796,6 @@ class BuscadorController extends Controller
                 'etiqueta' => $p['etiqueta'],
                 'escalas' => $escalasList,
             ];
-        });
+        })->filter()->values();
     }
 }

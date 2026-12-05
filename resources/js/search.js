@@ -461,15 +461,16 @@
 
   /* ---------- Render ---------- */
   function render(anim = false) {
-    if (params.busquedaIncompleta) {
+    if (params.busquedaIncompleta || (FL.length === 0 && params.avisoBusqueda)) {
       const msg = params.avisoBusqueda || "Por favor, ingresa una ciudad de origen y una ciudad de destino para realizar la búsqueda de vuelos.";
+      const title = params.busquedaIncompleta ? "Búsqueda incompleta" : "Vuelos no disponibles para esta fecha";
       list.innerHTML = `
         <div class="search-notice-card" role="alert">
           <div class="search-notice-card__icon">
             <svg class="i" style="width:28px;height:28px;fill:#d97706;" viewBox="0 0 24 24"><path d="M12 2L1 21h22L12 2zm0 3.99L19.53 19H4.47L12 5.99zM11 10v4h2v-4h-2zm0 6v2h2v-2h-2z"/></svg>
           </div>
           <div class="search-notice-card__body">
-            <h3>Búsqueda incompleta</h3>
+            <h3>${title}</h3>
             <p>${msg}</p>
           </div>
         </div>

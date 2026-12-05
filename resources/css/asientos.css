@@ -83,6 +83,8 @@
 .seat:disabled .seat__tag{color:var(--wt-taken-x)}
 .seat__x{display:none;color:var(--wt-taken-x)}.seat__x .i{width:14px;height:14px}
 .seat:disabled .seat__x,.seat[data-legend-taken] .seat__x{display:block}
+.seat.is-type-locked{opacity:.28;background:#f8fafc;cursor:not-allowed}
+.seat.is-type-locked .seat__x{display:none!important}
 
 /* Derecha */
 .pax-panel{display:grid;align-content:start;gap:.9rem;padding:1.25rem}

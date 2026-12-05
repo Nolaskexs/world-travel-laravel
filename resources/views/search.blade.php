@@ -130,7 +130,12 @@
         <div class="search-alert" role="alert" style="background: {{ (!empty($isEqualSearch)) ? '#fef2f2; border: 1px solid #fecaca;' : '#fffbeb; border: 1px solid #fef3c7;' }};">
           <svg class="i search-alert__icon" style="width:24px;height:24px;fill:{{ (!empty($isEqualSearch)) ? '#dc2626' : '#d97706' }};flex:none;"><use href="#i-info"/></svg>
           <div class="search-alert__text">
-            <strong style="color: {{ (!empty($isEqualSearch)) ? '#991b1b' : '#92400e' }};">{{ (!empty($isEqualSearch)) ? 'Ruta de vuelo no válida' : 'Completa tu búsqueda' }}</strong>
+            @php
+                $tituloAviso = !empty($isEqualSearch)
+                    ? 'Ruta de vuelo no válida'
+                    : (!empty($busquedaIncompleta) ? 'Completa tu búsqueda' : 'Vuelos no disponibles para esta fecha');
+            @endphp
+            <strong style="color: {{ (!empty($isEqualSearch)) ? '#991b1b' : '#92400e' }};">{{ $tituloAviso }}</strong>
             <p style="color: {{ (!empty($isEqualSearch)) ? '#b91c1c' : '#b45309' }};">{{ $avisoBusqueda }}</p>
           </div>
         </div>

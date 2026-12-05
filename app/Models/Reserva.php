@@ -231,6 +231,58 @@ class Reserva extends Model
     }
 
     /**
+     * Verifica si el vuelo asociado sigue disponible para reservar o pagar
+     * (evita cobrar reservas cuyo vuelo del mismo día o fecha pasada ya salió).
+     *
+     * @return array{disponible: bool, mensaje: ?string}
+     */
+    public function evaluarDisponibilidadVuelo(): array
+    {
+        if (! $this->incluyeVuelo()) {
+            return [
+                'disponible' => true,
+                'mensaje' => null,
+            ];
+        }
+
+        if ($this->enModoDemoCheckin()) {
+            return [
+                'disponible' => true,
+                'mensaje' => null,
+            ];
+        }
+
+        $salidaInfo = $this->resolverFechaSalidaVuelo();
+        $fechaSalida = $salidaInfo['fecha'];
+        $tieneHoraExacta = $salidaInfo['tiene_hora_exacta'];
+
+        if (! $fechaSalida) {
+            return [
+                'disponible' => true,
+                'mensaje' => null,
+            ];
+        }
+
+        $limite = $tieneHoraExacta
+            ? $fechaSalida
+            : $fechaSalida->copy()->endOfDay();
+
+        if ($limite->lte(now())) {
+            return [
+                'disponible' => false,
+                'mensaje' => 'Este vuelo ('
+                    .$fechaSalida->format($tieneHoraExacta ? 'd/m/Y H:i' : 'd/m/Y')
+                    .') ya despegó o cerró su horario para reservas y check-in. Selecciona una fecha o vuelo posterior.',
+            ];
+        }
+
+        return [
+            'disponible' => true,
+            'mensaje' => null,
+        ];
+    }
+
+    /**
      * Resuelve la fecha y hora de salida del vuelo principal y si posee hora exacta.
      *
      * @return array{fecha: ?Carbon, tiene_hora_exacta: bool}
@@ -632,7 +684,7 @@ class Reserva extends Model
         }
 
         $contadorDisponible = $fechaSalida->isToday()
-            ? 'Disponible ahora · Sale hoy'
+            ? ('Disponible ahora · Sale hoy'.($tieneHoraExacta ? ' ('.$fechaSalida->format('H:i').')' : ''))
             : ($fechaSalida->isTomorrow() ? 'Disponible ahora · Sale mañana' : 'Disponible ahora');
 
         return [

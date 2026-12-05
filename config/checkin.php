@@ -29,4 +29,30 @@ return [
     'demo_reserva_ids' => array_values(array_filter(
         array_map('intval', explode(',', (string) env('CHECKIN_DEMO_RESERVA_IDS', '')))
     )),
+
+    /*
+    |--------------------------------------------------------------------------
+    | Tipos de asiento seleccionables en el proceso de pago (precios fijos USD)
+    |--------------------------------------------------------------------------
+    */
+    'tipos_asiento' => [
+        'std' => [
+            'codigo' => 'std',
+            'nombre' => 'Normal (Estándar)',
+            'descripcion' => 'Asiento estándar en cabina Economy.',
+            'precio' => 0.00,
+        ],
+        'xl' => [
+            'codigo' => 'xl',
+            'nombre' => 'Asiento XL',
+            'descripcion' => 'Mayor espacio para piernas en filas seleccionadas.',
+            'precio' => 35.00,
+        ],
+        'biz' => [
+            'codigo' => 'biz',
+            'nombre' => 'VIP (Premium Business)',
+            'descripcion' => 'Asiento cama 180°, prioridad de embarque y servicio VIP.',
+            'precio' => 120.00,
+        ],
+    ],
 ];
