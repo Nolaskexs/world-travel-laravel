@@ -75,8 +75,6 @@ class ReservaClienteController extends Controller
         }
 
         $numPasajerosInput = (int) $request->input('num_pasajeros', 1);
-        $requiereAcompanantes = $numPasajerosInput > 1
-            && ($request->boolean('validar_acompanantes') || $request->has('acompanantes'));
 
         $rules = [
             'nombre' => 'required|string|min:3|max:100',
@@ -92,22 +90,9 @@ class ReservaClienteController extends Controller
             'con_tarifa_asientos' => 'nullable|boolean',
         ];
 
-        if ($requiereAcompanantes) {
-            $esperados = $numPasajerosInput - 1;
-            $rules['acompanantes'] = "required|array|size:{$esperados}";
-            $rules['acompanantes.*.nombre'] = 'required|string|min:3|max:100';
-            $rules['acompanantes.*.documento'] = 'required|string|min:4|max:30';
-            $rules['acompanantes.*.tipo_documento'] = 'nullable|in:DNI,Pasaporte,CE';
-        }
+        $this->aplicarReglasAcompanantes($request, $rules, $numPasajerosInput);
 
-        $validated = $request->validate($rules, [
-            'acompanantes.required' => 'Debes completar los datos de todos los acompañantes.',
-            'acompanantes.size' => 'La cantidad de acompañantes no coincide con el número de viajeros seleccionado.',
-            'acompanantes.*.nombre.required' => 'Ingresa el nombre completo de cada pasajero acompañante.',
-            'acompanantes.*.nombre.min' => 'El nombre de cada acompañante debe tener al menos 3 caracteres.',
-            'acompanantes.*.documento.required' => 'Ingresa el documento de identidad de cada pasajero acompañante.',
-            'acompanantes.*.documento.min' => 'El documento de cada acompañante debe tener al menos 4 caracteres.',
-        ]);
+        $validated = $request->validate($rules, $this->mensajesAcompanantes());
 
         $userId = Auth::id();
         $numPasajeros = (int) $validated['num_pasajeros'];
@@ -301,16 +286,21 @@ class ReservaClienteController extends Controller
             return $respuestaCuenta;
         }
 
-        $validated = $request->validate([
+        $numHuespedesInput = (int) $request->input('num_pasajeros', 1);
+        $rules = [
             'nombre' => ['required', 'string', 'min:3', 'max:100'],
             'email' => ['required', 'email', 'max:150'],
             'telefono' => ['nullable', 'string', 'max:30'],
             'documento' => ['required', 'string', 'min:4', 'max:30'],
+            'tipo_documento' => ['nullable', 'in:DNI,Pasaporte,CE'],
             'alojamiento_id' => ['required', 'exists:alojamientos,id'],
             'fecha_entrada' => ['required', 'date'],
             'fecha_salida' => ['required', 'date', 'after:fecha_entrada'],
             'num_pasajeros' => ['required', 'integer', 'min:1', 'max:4'],
-        ]);
+        ];
+        $this->aplicarReglasAcompanantes($request, $rules, $numHuespedesInput);
+
+        $validated = $request->validate($rules, $this->mensajesAcompanantes());
 
         $alojamiento = Alojamiento::where('activo', true)->findOrFail($validated['alojamiento_id']);
         $noches = Carbon::parse($validated['fecha_entrada'])->diffInDays(Carbon::parse($validated['fecha_salida']));
@@ -345,6 +335,8 @@ class ReservaClienteController extends Controller
             'email' => $validated['email'],
             'telefono' => $validated['telefono'] ?? null,
             'documento' => $validated['documento'],
+            'tipo_documento' => $validated['tipo_documento'] ?? 'DNI',
+            'acompanantes' => $validated['acompanantes'] ?? [],
             'asientos' => $validated['asientos'] ?? $request->input('asientos'),
         ]);
 
@@ -460,7 +452,14 @@ class ReservaClienteController extends Controller
             return $respuestaCuenta;
         }
 
-        $validated = $request->validate([
+        $totalPasajerosVuelo = max(
+            1,
+            (int) $request->input('adultos', 0)
+            + (int) $request->input('menores', 0)
+            + (int) $request->input('infantes', 0)
+        );
+
+        $rules = [
             'nombre' => ['required', 'string', 'min:3', 'max:100'],
             'email' => ['required', 'email', 'max:150'],
             'telefono' => ['nullable', 'string', 'max:30'],
@@ -487,7 +486,10 @@ class ReservaClienteController extends Controller
             'asientos' => ['nullable', 'string', 'max:255'],
             'con_tarifa_asientos' => ['nullable', 'boolean'],
             'comentarios' => ['nullable', 'string', 'max:500'],
-        ]);
+        ];
+        $this->aplicarReglasAcompanantes($request, $rules, $totalPasajerosVuelo);
+
+        $validated = $request->validate($rules, $this->mensajesAcompanantes());
 
         $vuelo = ! empty($validated['vuelo_id'])
             ? Vuelo::with(['origen', 'destino', 'escalas.origen', 'escalas.llegada'])->find($validated['vuelo_id'])
@@ -573,6 +575,7 @@ class ReservaClienteController extends Controller
             'telefono' => $validated['telefono'] ?? null,
             'documento' => $validated['documento'],
             'tipo_documento' => $validated['tipo_documento'] ?? 'DNI',
+            'acompanantes' => $validated['acompanantes'] ?? [],
             'asiento' => $primerAsiento,
         ]);
 
@@ -641,17 +644,22 @@ class ReservaClienteController extends Controller
             return $respuestaCuenta;
         }
 
-        $validated = $request->validate([
+        $numPaxOferta = (int) $request->input('num_pasajeros', 1);
+        $rules = [
             'nombre' => ['required', 'string', 'min:3', 'max:100'],
             'email' => ['required', 'email', 'max:150'],
             'telefono' => ['nullable', 'string', 'max:30'],
             'documento' => ['required', 'string', 'min:4', 'max:30'],
+            'tipo_documento' => ['nullable', 'in:DNI,Pasaporte,CE'],
             'oferta_id' => ['required', 'exists:ofertas,id'],
             'fecha_viaje' => ['required', 'date', 'after_or_equal:today'],
             'num_pasajeros' => ['required', 'integer', 'min:1', 'max:10'],
             'asientos' => ['nullable', 'string', 'max:255'],
             'con_tarifa_asientos' => ['nullable', 'boolean'],
-        ]);
+        ];
+        $this->aplicarReglasAcompanantes($request, $rules, $numPaxOferta);
+
+        $validated = $request->validate($rules, $this->mensajesAcompanantes());
 
         $hoy = now()->toDateString();
         $oferta = Oferta::with('paquete')
@@ -699,6 +707,8 @@ class ReservaClienteController extends Controller
             'email' => $validated['email'],
             'telefono' => $validated['telefono'] ?? null,
             'documento' => $validated['documento'],
+            'tipo_documento' => $validated['tipo_documento'] ?? 'DNI',
+            'acompanantes' => $validated['acompanantes'] ?? [],
             'asientos' => $asientosInput,
         ]);
 
@@ -896,18 +906,58 @@ class ReservaClienteController extends Controller
             ]);
 
             // Pasajeros acompañantes si num_pasajeros > 1
+            $acompanantes = array_values($data['acompanantes'] ?? []);
             for ($i = 2; $i <= $numPax; $i++) {
+                $acomp = $acompanantes[$i - 2] ?? null;
                 ReservaPasajero::create([
                     'reserva_id' => $reserva->id,
                     'es_titular' => false,
-                    'nombre' => "Pasajero acompañante {$i} ({$data['nombre']})",
-                    'documento' => 'DNI-'.rand(10000000, 99999999),
-                    'tipo_documento' => $data['tipo_documento'] ?? 'DNI',
+                    'nombre' => is_array($acomp) ? trim((string) $acomp['nombre']) : "Pasajero acompañante {$i} ({$data['nombre']})",
+                    'documento' => is_array($acomp) ? trim((string) $acomp['documento']) : 'DNI-'.rand(10000000, 99999999),
+                    'tipo_documento' => is_array($acomp) ? ($acomp['tipo_documento'] ?? 'DNI') : ($data['tipo_documento'] ?? 'DNI'),
                     'asiento' => $asientosLista[$i - 1] ?? null,
                 ]);
             }
 
             return $reserva;
         });
+    }
+
+    /**
+     * Agrega reglas de validación de acompañantes cuando el formulario incluye sus campos.
+     *
+     * @param  array<string, mixed>  $rules
+     */
+    private function aplicarReglasAcompanantes(Request $request, array &$rules, int $numPasajeros): void
+    {
+        $requiere = $numPasajeros > 1
+            && ($request->boolean('validar_acompanantes') || $request->has('acompanantes'));
+
+        if (! $requiere) {
+            return;
+        }
+
+        $esperados = $numPasajeros - 1;
+        $rules['acompanantes'] = "required|array|size:{$esperados}";
+        $rules['acompanantes.*.nombre'] = 'required|string|min:3|max:100';
+        $rules['acompanantes.*.documento'] = 'required|string|min:4|max:30';
+        $rules['acompanantes.*.tipo_documento'] = 'nullable|in:DNI,Pasaporte,CE';
+    }
+
+    /**
+     * Mensajes de validación en español para los campos de acompañantes.
+     *
+     * @return array<string, string>
+     */
+    private function mensajesAcompanantes(): array
+    {
+        return [
+            'acompanantes.required' => 'Debes completar los datos de todos los acompañantes.',
+            'acompanantes.size' => 'La cantidad de acompañantes no coincide con el número de viajeros seleccionado.',
+            'acompanantes.*.nombre.required' => 'Ingresa el nombre completo de cada pasajero acompañante.',
+            'acompanantes.*.nombre.min' => 'El nombre de cada acompañante debe tener al menos 3 caracteres.',
+            'acompanantes.*.documento.required' => 'Ingresa el documento de identidad de cada pasajero acompañante.',
+            'acompanantes.*.documento.min' => 'El documento de cada acompañante debe tener al menos 4 caracteres.',
+        ];
     }
 }

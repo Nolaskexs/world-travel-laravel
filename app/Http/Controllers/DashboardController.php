@@ -35,10 +35,11 @@ class DashboardController extends Controller
             'progreso' => $user->email_verified_at ? 100 : 85,
         ];
 
-        // 3. Consultar las reservas del cliente desde la base de datos con relaciones
+        // 3. Consultar las reservas del cliente desde la base de datos con relaciones (más recientes primero)
         $reservas = Reserva::with(['paquete', 'alojamiento', 'vuelo', 'oferta', 'pasajeros', 'pagos'])
             ->where('user_id', $user->id)
-            ->orderBy('fecha_viaje')
+            ->orderByDesc('created_at')
+            ->orderByDesc('id')
             ->get();
 
         // 4. Métricas calculadas dinámicamente desde la BD

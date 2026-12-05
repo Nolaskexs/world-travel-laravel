@@ -6,9 +6,6 @@ document.addEventListener('DOMContentLoaded', () => {
   const $ = (s, r = root) => r.querySelector(s);
   const $$ = (s, r = root) => [...r.querySelectorAll(s)];
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  const money = (n) => `${root.dataset.currency} ${Number(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const baseTotal = parseFloat(root.dataset.baseTotal) || 0;
-  const TYPE_LABEL = { std: '', xl: ' · XL', biz: ' · Premium Business' };
 
   const form = $('#seatForm');
   const map = $('.map-scroll');
@@ -56,8 +53,7 @@ document.addEventListener('DOMContentLoaded', () => {
       if (lbl) lbl.textContent = o > -1 ? pax[o].code : '';
     });
 
-    // Lista de pasajeros + cálculo de recargos en vivo
-    const extras = { xl: { n: 0, sum: 0 }, biz: { n: 0, sum: 0 } };
+    // Lista de pasajeros
     pax.forEach((p, i) => {
       p.el.classList.toggle('is-active', i === active);
       const btn = $('.pax__btn', p.el);
@@ -70,29 +66,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (subSpan) subSpan.textContent = `Pagado: ${p.seatTypeLabel} · Sin selección`;
         return;
       }
-      const b = seats.get(p.seat);
-      const type = b ? b.dataset.type : 'std';
-      const price = b ? (parseFloat(b.dataset.price) || 0) : 0;
       if (subSpan) subSpan.textContent = `Asiento ${p.seat} · ${p.seatTypeLabel}`;
-      if (extras[type]) { extras[type].n++; extras[type].sum += price; }
     });
-
-    const baseEl = $('[data-base]');
-    if (baseEl) baseEl.textContent = money(baseTotal);
-
-    ['xl', 'biz'].forEach((t) => {
-      const line = $(`[data-line=${t}]`);
-      if (line) {
-        line.hidden = extras[t].n === 0;
-        const countEl = $('[data-count]', line);
-        if (countEl) countEl.textContent = extras[t].n;
-        const amountEl = $('[data-amount]', line);
-        if (amountEl) amountEl.textContent = `+${money(extras[t].sum)}`;
-      }
-    });
-
-    const totalEl = $('[data-total]');
-    if (totalEl) totalEl.textContent = money(baseTotal + extras.xl.sum + extras.biz.sum);
 
     // Inputs ocultos: asientos[0], asientos[1], ... y resumen en asientos_texto
     const box = $('#seatInputs');
@@ -117,12 +92,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const missing = pax.filter((p) => !p.seat).length;
     const contBtn = $('[data-continue]');
     if (contBtn) contBtn.disabled = missing > 0;
-    const missEl = $('[data-missing]');
-    if (missEl) {
-      missEl.textContent = missing
-        ? `Falta${missing > 1 ? 'n' : ''} ${missing} asiento${missing > 1 ? 's' : ''} por elegir.`
-        : 'Todos los asientos están elegidos.';
-    }
   }
 
   function pick(code) {
@@ -171,7 +140,7 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Acordeón Premium Business, desglose de precio y aviso descartable
+  // Acordeón Premium Business y aviso descartable
   const toggle = (btn, target, cls) => {
     if (!btn || !target) return;
     btn.addEventListener('click', () => {
@@ -182,7 +151,6 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 
   toggle($('.biz__head'), $('#biz-list'), true);
-  toggle($('.summary__toggle'), $('#breakdown'), false);
   const closeNotice = $('[data-notice-close]');
   if (closeNotice) {
     closeNotice.addEventListener('click', () => {

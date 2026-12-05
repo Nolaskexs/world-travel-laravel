@@ -30,22 +30,44 @@
                     nota="No se realizará ningún cobro. La reserva quedará registrada en la base de datos de World Travel con estado Pendiente."
                 >
                     <x-slot:hidden>
+                        <input type="hidden" name="validar_acompanantes" value="1">
                         <input type="hidden" name="alojamiento_id" value="{{ $alojamiento->id }}">
                         <input type="hidden" name="fecha_entrada" value="{{ $entrada }}">
                         <input type="hidden" name="fecha_salida" value="{{ $salida }}">
                     </x-slot:hidden>
 
                     <x-slot:extra>
-                        <div class="checkout-campo">
-                            <label for="numPasajeros">Cantidad de huéspedes *</label>
-                            <select name="num_pasajeros" id="numPasajeros">
-                                @for ($i = 1; $i <= 4; $i++)
-                                    <option value="{{ $i }}" {{ (int) old('num_pasajeros', $huespedes) === $i ? 'selected' : '' }}>
-                                        {{ $i }} {{ $i === 1 ? 'huésped' : 'huéspedes' }}
-                                    </option>
-                                @endfor
-                            </select>
+                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 15px;">
+                            <div class="checkout-campo">
+                                <label for="tipoDocumentoAloj">Tipo de documento del titular *</label>
+                                <select name="tipo_documento" id="tipoDocumentoAloj">
+                                    <option value="DNI" @selected(old('tipo_documento', 'DNI') === 'DNI')>DNI</option>
+                                    <option value="Pasaporte" @selected(old('tipo_documento') === 'Pasaporte')>Pasaporte</option>
+                                    <option value="CE" @selected(old('tipo_documento') === 'CE')>Carné de Extranjería</option>
+                                </select>
+                            </div>
+
+                            <div class="checkout-campo">
+                                <label for="numPasajeros">Cantidad de huéspedes *</label>
+                                <select name="num_pasajeros" id="numPasajeros">
+                                    @for ($i = 1; $i <= 4; $i++)
+                                        <option value="{{ $i }}" {{ (int) old('num_pasajeros', $huespedes) === $i ? 'selected' : '' }}>
+                                            {{ $i }} {{ $i === 1 ? 'huésped' : 'huéspedes' }}
+                                        </option>
+                                    @endfor
+                                </select>
+                            </div>
                         </div>
+
+                        <x-checkout-acompanantes
+                            :initial-count="(int) old('num_pasajeros', $huespedes)"
+                            select-id="numPasajeros"
+                            :old-acompanantes="old('acompanantes', [])"
+                            titulo="Datos de los huéspedes acompañantes"
+                            etiqueta="Huésped"
+                            etiqueta-solo="Solo huésped titular"
+                            nota-solo="Si viajas con más huéspedes, selecciona la cantidad arriba para ingresar los datos de cada acompañante."
+                        />
                     </x-slot:extra>
                 </x-checkout-datos-titular>
 

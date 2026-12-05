@@ -288,4 +288,102 @@ class ReservaServiciosTest extends TestCase
         $response->assertSessionHasErrors(['fecha_salida']);
         $this->assertDatabaseCount('reservas', 0);
     }
+
+    public function test_vuelos_y_otros_servicios_solicitan_y_guardan_nombres_de_acompanantes(): void
+    {
+        $cliente = $this->cliente();
+
+        // 1. El formulario de confirmación de vuelos muestra los campos de acompañantes para 3 viajeros
+        $this->actingAs($cliente)
+            ->get(route('reservas.confirmar.vuelos', [
+                'origin' => 'Lima',
+                'destination' => 'Tokio',
+                'codigo_vuelo' => 'WT-8183',
+                'adultos' => 2,
+                'menores' => 1,
+                'fecha_viaje' => now()->addDays(5)->toDateString(),
+            ]))
+            ->assertOk()
+            ->assertSee('Datos de los acompañantes')
+            ->assertSee('2 acompañante(s) requerido(s)')
+            ->assertSee('name="validar_acompanantes"', false);
+
+        // 2. Si el formulario de vuelo se envía con validar_acompanantes=1 sin acompañantes, rechaza la solicitud
+        $this->post(route('reservas.vuelos.store'), [
+            'validar_acompanantes' => '1',
+            'nombre' => 'Ana Pérez',
+            'email' => 'ana@example.com',
+            'documento' => '12345678',
+            'origen' => 'Lima',
+            'destino' => 'Tokio',
+            'codigo_vuelo' => 'WT-8183',
+            'precio_adulto' => 400,
+            'impuestos' => 50,
+            'fecha_viaje' => now()->addDays(5)->toDateString(),
+            'adultos' => 2,
+            'menores' => 1,
+            'infantes' => 0,
+        ])->assertSessionHasErrors(['acompanantes']);
+
+        // 3. Al enviar los nombres y documentos reales, los guarda en reserva_pasajeros y se ven en el pago
+        $this->post(route('reservas.vuelos.store'), [
+            'validar_acompanantes' => '1',
+            'nombre' => 'Ana Pérez',
+            'email' => 'ana@example.com',
+            'documento' => '12345678',
+            'tipo_documento' => 'DNI',
+            'origen' => 'Lima',
+            'destino' => 'Tokio',
+            'codigo_vuelo' => 'WT-8183',
+            'precio_adulto' => 400,
+            'impuestos' => 50,
+            'fecha_viaje' => now()->addDays(5)->toDateString(),
+            'adultos' => 2,
+            'menores' => 1,
+            'infantes' => 0,
+            'acompanantes' => [
+                ['nombre' => 'Carlos Ramos', 'tipo_documento' => 'DNI', 'documento' => '74859613'],
+                ['nombre' => 'Lucía Torres', 'tipo_documento' => 'Pasaporte', 'documento' => 'P9988776'],
+            ],
+        ])->assertRedirect();
+
+        $reserva = Reserva::query()->latest('id')->firstOrFail();
+
+        $this->assertDatabaseHas('reserva_pasajeros', [
+            'reserva_id' => $reserva->id,
+            'nombre' => 'Ana Pérez',
+            'es_titular' => true,
+        ]);
+        $this->assertDatabaseHas('reserva_pasajeros', [
+            'reserva_id' => $reserva->id,
+            'nombre' => 'Carlos Ramos',
+            'documento' => '74859613',
+            'es_titular' => false,
+        ]);
+        $this->assertDatabaseHas('reserva_pasajeros', [
+            'reserva_id' => $reserva->id,
+            'nombre' => 'Lucía Torres',
+            'documento' => 'P9988776',
+            'tipo_documento' => 'Pasaporte',
+            'es_titular' => false,
+        ]);
+
+        // 4. En el checkout de pago se muestran los nombres reales y no textos genéricos
+        $this->get(route('pagos.show', $reserva->id))
+            ->assertOk()
+            ->assertSee('Ana Pérez')
+            ->assertSee('Carlos Ramos')
+            ->assertSee('Lucía Torres')
+            ->assertDontSee('Pasajero acompañante 2');
+
+        // 5. Ofertas y Alojamientos también incluyen el bloque de acompañantes
+        $oferta = Oferta::where('descuento_porcentaje', 22)->firstOrFail();
+        $this->get(route('reservas.confirmar.ofertas', ['oferta_id' => $oferta->id, 'num_pasajeros' => 2]))
+            ->assertOk()
+            ->assertSee('Datos de los acompañantes');
+
+        $this->get(route('reservas.confirmar.alojamientos', ['alojamiento' => 'cartagena-oz', 'huespedes' => 2]))
+            ->assertOk()
+            ->assertSee('Datos de los huéspedes acompañantes');
+    }
 }

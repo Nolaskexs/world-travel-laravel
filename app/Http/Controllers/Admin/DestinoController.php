@@ -5,12 +5,12 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Destino;
 use App\Models\Paquete;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Database\QueryException;
 
 class DestinoController extends Controller
 {
@@ -153,7 +153,6 @@ class DestinoController extends Controller
      * Eliminar un destino turístico.
      * Respeta la integridad referencial (Regla 4.3 de Tecsup).
      */
-    
     public function destroy(Request $request, Destino $destino): RedirectResponse
     {
         // 1. Verificar paquetes asociados.
@@ -204,5 +203,4 @@ class DestinoController extends Controller
             ->route('admin.destinos.index')
             ->with('success', 'Destino eliminado correctamente.');
     }
-
 }

@@ -240,19 +240,6 @@
             </div>
 
             <div class="summary">
-                <button class="summary__toggle" type="button" aria-expanded="true" aria-controls="breakdown">
-                    <span>Cargo adicional Check-in <svg class="i"><use href="#i-down"/></svg></span>
-                    <strong data-total>{{ $moneda }} 0.00</strong>
-                </button>
-                <dl class="breakdown" id="breakdown">
-                    <div>
-                        <dt>Tarifa base ({{ count($pasajeros) }} {{ count($pasajeros) === 1 ? 'pasajero' : 'pasajeros' }})</dt>
-                        <dd data-base>{{ $moneda }} {{ number_format($baseTotal, 2) }}</dd>
-                    </div>
-                    <div data-line="xl" hidden><dt>Asientos XL (<span data-count>0</span>)</dt><dd data-amount></dd></div>
-                    <div data-line="biz" hidden><dt>Asientos Business (<span data-count>0</span>)</dt><dd data-amount></dd></div>
-                </dl>
-                <p class="summary__hint muted" data-missing></p>
                 <div class="summary__actions">
                     <button class="btn-seat btn-seat--primary" type="submit" data-continue disabled>
                         {{ !empty($reserva) ? 'Guardar asientos y continuar Check-in' : 'Confirmar asientos' }}

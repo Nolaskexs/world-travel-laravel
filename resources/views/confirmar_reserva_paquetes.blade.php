@@ -86,18 +86,12 @@
                             </div>
                         </div>
 
-                        <div id="bloqueAcompanantes" style="margin: 6px 0 20px;">
-                            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;">
-                                <strong style="font-size: 14px; color: #0b2535;">Datos de los acompañantes</strong>
-                                <span id="badgeAcompanantes" style="font-size: 12px; color: #5b6e7f; font-weight: 600;">
-                                    {{ $paxInicial > 1 ? ($paxInicial - 1) . ' acompañante(s) requerido(s)' : 'Solo viajero titular' }}
-                                </span>
-                            </div>
-                            <div id="contenedorAcompanantes" style="display: grid; gap: 12px;"></div>
-                            <p id="notaSoloTitular" style="font-size: 13px; color: #6c7c8c; margin: 4px 0 0; {{ $paxInicial > 1 ? 'display:none;' : '' }}">
-                                Si viajas con más personas, selecciona la cantidad arriba para ingresar los datos de cada pasajero adicional.
-                            </p>
-                        </div>
+                        <x-checkout-acompanantes
+                            :initial-count="$paxInicial"
+                            select-id="numPasajeros"
+                            :old-acompanantes="$acompanantesOld"
+                            nota-solo="Si viajas con más personas, selecciona la cantidad arriba para ingresar los datos de cada pasajero adicional."
+                        />
 
                         <div class="checkout-campo">
                             <label for="comentariosViajero">
@@ -204,152 +198,21 @@
             const displayPasajeros = document.getElementById('displayPasajeros');
             const displaySubtotal = document.getElementById('displaySubtotal');
             const displayTotal = document.getElementById('displayTotal');
-            const contenedorAcompanantes = document.getElementById('contenedorAcompanantes');
-            const badgeAcompanantes = document.getElementById('badgeAcompanantes');
-            const notaSoloTitular = document.getElementById('notaSoloTitular');
-            const formViajero = document.getElementById('formViajero');
-
             const precioUnitario = {{ (float) $precioUnitario }};
-            const valoresIniciales = @json(array_values($acompanantesOld));
 
             const formatMoney = (val) => 'US$ ' + Number(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-            function capturarValoresActuales() {
-                const actuales = [];
-                contenedorAcompanantes.querySelectorAll('[data-acompanante-idx]').forEach((card) => {
-                    actuales.push({
-                        nombre: card.querySelector('input[data-campo="nombre"]')?.value || '',
-                        tipo_documento: card.querySelector('select[data-campo="tipo_documento"]')?.value || 'DNI',
-                        documento: card.querySelector('input[data-campo="documento"]')?.value || '',
-                    });
-                });
-                return actuales;
-            }
-
-            function renderAcompanantes(pax, usarIniciales = false) {
-                const previos = usarIniciales ? valoresIniciales : capturarValoresActuales();
-                const requeridos = Math.max(0, pax - 1);
-
-                // Elimina del DOM los formularios sobrantes al reducir la cantidad de personas
-                contenedorAcompanantes.innerHTML = '';
-
-                if (badgeAcompanantes) {
-                    badgeAcompanantes.textContent = requeridos > 0
-                        ? `${requeridos} acompañante${requeridos > 1 ? 's' : ''} requerido${requeridos > 1 ? 's' : ''}`
-                        : 'Solo viajero titular';
-                }
-
-                if (notaSoloTitular) {
-                    notaSoloTitular.style.display = requeridos > 0 ? 'none' : 'block';
-                }
-
-                for (let idx = 0; idx < requeridos; idx++) {
-                    const num = idx + 2;
-                    const datos = previos[idx] || {};
-
-                    const card = document.createElement('div');
-                    card.setAttribute('data-acompanante-idx', String(idx));
-                    card.style.cssText = 'border: 1px solid #dbe3eb; border-radius: 11px; padding: 14px; background: #f8fafc;';
-
-                    const header = document.createElement('div');
-                    header.style.cssText = 'display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;';
-                    header.innerHTML = `<strong style="font-size: 13.5px; color: #0b2535;">Pasajero ${num} — Acompañante</strong><span style="font-size: 11px; color: #236487; background: #eaf3f8; padding: 2px 8px; border-radius: 999px; font-weight: 700;">Obligatorio</span>`;
-
-                    const campoNombre = document.createElement('div');
-                    campoNombre.className = 'checkout-campo';
-                    campoNombre.style.marginBottom = '12px';
-
-                    const lblNombre = document.createElement('label');
-                    lblNombre.setAttribute('for', `acomp_nombre_${idx}`);
-                    lblNombre.textContent = 'Nombre completo *';
-
-                    const inpNombre = document.createElement('input');
-                    inpNombre.type = 'text';
-                    inpNombre.id = `acomp_nombre_${idx}`;
-                    inpNombre.name = `acompanantes[${idx}][nombre]`;
-                    inpNombre.setAttribute('data-campo', 'nombre');
-                    inpNombre.placeholder = `Nombre del acompañante ${num}`;
-                    inpNombre.minLength = 3;
-                    inpNombre.maxLength = 100;
-                    inpNombre.required = true;
-                    inpNombre.value = datos.nombre || '';
-
-                    campoNombre.append(lblNombre, inpNombre);
-
-                    const filaDoc = document.createElement('div');
-                    filaDoc.style.cssText = 'display: grid; grid-template-columns: 0.9fr 1.3fr; gap: 12px;';
-
-                    const campoTipo = document.createElement('div');
-                    campoTipo.className = 'checkout-campo';
-                    campoTipo.style.marginBottom = '0';
-
-                    const lblTipo = document.createElement('label');
-                    lblTipo.setAttribute('for', `acomp_tipo_${idx}`);
-                    lblTipo.textContent = 'Tipo doc. *';
-
-                    const selTipo = document.createElement('select');
-                    selTipo.id = `acomp_tipo_${idx}`;
-                    selTipo.name = `acompanantes[${idx}][tipo_documento]`;
-                    selTipo.setAttribute('data-campo', 'tipo_documento');
-                    ['DNI', 'Pasaporte', 'CE'].forEach((tipo) => {
-                        const opt = document.createElement('option');
-                        opt.value = tipo;
-                        opt.textContent = tipo === 'CE' ? 'Carné de Extranjería' : tipo;
-                        if ((datos.tipo_documento || 'DNI') === tipo) {
-                            opt.selected = true;
-                        }
-                        selTipo.appendChild(opt);
-                    });
-                    campoTipo.append(lblTipo, selTipo);
-
-                    const campoDoc = document.createElement('div');
-                    campoDoc.className = 'checkout-campo';
-                    campoDoc.style.marginBottom = '0';
-
-                    const lblDoc = document.createElement('label');
-                    lblDoc.setAttribute('for', `acomp_doc_${idx}`);
-                    lblDoc.textContent = 'Número de documento *';
-
-                    const inpDoc = document.createElement('input');
-                    inpDoc.type = 'text';
-                    inpDoc.id = `acomp_doc_${idx}`;
-                    inpDoc.name = `acompanantes[${idx}][documento]`;
-                    inpDoc.setAttribute('data-campo', 'documento');
-                    inpDoc.placeholder = 'Ej. 74859613';
-                    inpDoc.minLength = 4;
-                    inpDoc.maxLength = 30;
-                    inpDoc.required = true;
-                    inpDoc.value = datos.documento || '';
-
-                    campoDoc.append(lblDoc, inpDoc);
-                    filaDoc.append(campoTipo, campoDoc);
-
-                    card.append(header, campoNombre, filaDoc);
-                    contenedorAcompanantes.appendChild(card);
-                }
-            }
-
-            function recalcular(usarIniciales = false) {
+            function recalcular() {
                 const pax = Math.min(10, Math.max(1, parseInt(selectNumPasajeros?.value || '1', 10) || 1));
                 const total = Math.round((precioUnitario * pax) * 100) / 100;
 
                 if (displayPasajeros) displayPasajeros.textContent = String(pax);
                 if (displaySubtotal) displaySubtotal.textContent = formatMoney(total);
                 if (displayTotal) displayTotal.textContent = formatMoney(total);
-
-                renderAcompanantes(pax, usarIniciales);
             }
 
-            selectNumPasajeros?.addEventListener('change', () => recalcular(false));
-
-            formViajero?.addEventListener('submit', (e) => {
-                if (! formViajero.checkValidity()) {
-                    e.preventDefault();
-                    formViajero.reportValidity();
-                }
-            });
-
-            recalcular(true);
+            selectNumPasajeros?.addEventListener('change', recalcular);
+            recalcular();
         });
     </script>
 </x-layout>

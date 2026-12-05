@@ -5,12 +5,12 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Models\Alojamiento;
 use App\Models\Destino;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
-use Illuminate\Support\Facades\DB;
-use Illuminate\Database\QueryException;
 
 class AlojamientoController extends Controller
 {
@@ -240,7 +240,7 @@ class AlojamientoController extends Controller
             ->route('admin.alojamientos.index')
             ->with('success', "Alojamiento \"{$alojamiento->nombre}\" actualizado correctamente en MySQL.");
     }
-    
+
     public function destroy(string|int $id): RedirectResponse
     {
         $alojamiento = is_numeric($id)
@@ -272,5 +272,4 @@ class AlojamientoController extends Controller
             ->route('admin.alojamientos.index')
             ->with('success', "Alojamiento \"{$nombre}\" eliminado satisfactoriamente.");
     }
-
 }

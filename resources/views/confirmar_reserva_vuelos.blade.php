@@ -43,6 +43,7 @@
                     nota="Al continuar, la reserva se registrará y pasarás al pago. Podrás elegir tus asientos en el mapa del avión durante el Check-in (48h antes del vuelo)."
                 >
                     <x-slot:hidden>
+                        <input type="hidden" name="validar_acompanantes" value="1">
                         <input type="hidden" name="vuelo_id" value="{{ $vuelo->id ?? '' }}">
                         <input type="hidden" name="origen" value="{{ $origen }}">
                         <input type="hidden" name="destino" value="{{ $destino }}">
@@ -68,13 +69,19 @@
 
                     <x-slot:extra>
                         <div class="checkout-campo">
-                            <label for="tipoDocumentoVuelo">Tipo de documento *</label>
+                            <label for="tipoDocumentoVuelo">Tipo de documento del titular *</label>
                             <select name="tipo_documento" id="tipoDocumentoVuelo">
                                 <option value="DNI" @selected(old('tipo_documento', 'DNI') === 'DNI')>DNI</option>
                                 <option value="Pasaporte" @selected(old('tipo_documento') === 'Pasaporte')>Pasaporte</option>
                                 <option value="CE" @selected(old('tipo_documento') === 'CE')>Carné de extranjería</option>
                             </select>
                         </div>
+
+                        <x-checkout-acompanantes
+                            :initial-count="$numPasajeros"
+                            :old-acompanantes="old('acompanantes', [])"
+                            nota-solo="Viajas como pasajero titular único en este vuelo."
+                        />
                     </x-slot:extra>
                 </x-checkout-datos-titular>
 

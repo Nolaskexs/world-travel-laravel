@@ -585,11 +585,24 @@ class EndToEndReservaFlowTest extends TestCase
 
             $this->assertSame('pendiente', $reservaExpirada->fresh()->estado);
 
-            // 4. El dashboard coloca Vuelos como pestaña principal activa
+            // 4. El dashboard coloca Vuelos como pestaña principal activa y ordena el más reciente primero
+            $reservaNueva = Reserva::create([
+                'user_id' => $this->cliente->id,
+                'tipo_servicio' => 'vuelo',
+                'fecha_viaje' => $hoy,
+                'moneda' => 'USD',
+                'cotizacion' => 800,
+                'num_pasajeros' => 1,
+                'total' => 800,
+                'estado' => 'confirmada',
+                'detalle_servicio' => 'JL-NEW · Lima → Tokio',
+            ]);
+
             $this->get(route('dashboard'))
                 ->assertOk()
                 ->assertSee('class="dash-cat-btn is-active" data-target="cat-panel-vuelos"', false)
-                ->assertSee('id="cat-panel-vuelos" class="dash-cat-panel is-active"', false);
+                ->assertSee('id="cat-panel-vuelos" class="dash-cat-panel is-active"', false)
+                ->assertSeeInOrder(['JL-NEW · Lima → Tokio', 'UA-876 · Bangkok → Buenos Aires']);
         } finally {
             $this->travelBack();
         }

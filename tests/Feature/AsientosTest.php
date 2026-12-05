@@ -100,6 +100,8 @@ class AsientosTest extends TestCase
         $response->assertSee('Cusco');
         $response->assertSee('Juan Pérez');
         $response->assertSee('María Gómez');
+        $response->assertDontSee('Cargo adicional Check-in');
+        $response->assertDontSee('Tarifa base');
     }
 
     public function test_pantalla_asientos_carga_correctamente_para_administrador_en_checkin(): void
@@ -193,5 +195,28 @@ class AsientosTest extends TestCase
 
         $this->assertEquals('1D', $p1->fresh()->asiento);
         $this->assertEquals('14C', $p2->fresh()->asiento);
+    }
+
+    public function test_guardar_cuatro_asientos_mixtos_std_biz_xl_std_funciona_correctamente(): void
+    {
+        $user = User::factory()->create(['rol' => 'cliente']);
+        $reserva = $this->crearReservaElegible($user);
+        $reserva->update(['num_pasajeros' => 4]);
+
+        $p1 = ReservaPasajero::create(['reserva_id' => $reserva->id, 'nombre' => 'Titular', 'documento' => '70000001', 'tipo_asiento' => 'std', 'precio_asiento' => 0]);
+        $p2 = ReservaPasajero::create(['reserva_id' => $reserva->id, 'nombre' => 'Sofia', 'documento' => '70000002', 'tipo_asiento' => 'biz', 'precio_asiento' => 120]);
+        $p3 = ReservaPasajero::create(['reserva_id' => $reserva->id, 'nombre' => 'Angelina', 'documento' => '70000003', 'tipo_asiento' => 'xl', 'precio_asiento' => 35]);
+        $p4 = ReservaPasajero::create(['reserva_id' => $reserva->id, 'nombre' => 'Helen', 'documento' => '70000004', 'tipo_asiento' => 'std', 'precio_asiento' => 0]);
+
+        $this->actingAs($user)->post('/asientos', [
+            'reserva_id' => $reserva->id,
+            'asientos' => ['16A', '1D', '13A', '16C'],
+        ])->assertRedirect(route('checkin.show', $reserva->id))
+            ->assertSessionHas('success');
+
+        $this->assertEquals('16A', $p1->fresh()->asiento);
+        $this->assertEquals('1D', $p2->fresh()->asiento);
+        $this->assertEquals('13A', $p3->fresh()->asiento);
+        $this->assertEquals('16C', $p4->fresh()->asiento);
     }
 }
