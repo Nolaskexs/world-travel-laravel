@@ -138,25 +138,7 @@ class ReservaClienteController extends Controller
                 $asientosLista = array_values(array_filter(array_map('trim', explode(',', $asientosInput))));
             }
 
-            // Si no se eligieron suficientes asientos en el mapa, auto-asignar asientos reales disponibles
-            if (count($asientosLista) < $numPasajeros) {
-                $asientosOcupados = ReservaPasajero::whereNotNull('asiento')->where('asiento', '!=', '')->pluck('asiento')->all();
-                $filas = range(10, 35);
-                $letras = ['A', 'B', 'C', 'D', 'E', 'F'];
-                foreach ($filas as $fila) {
-                    foreach ($letras as $letra) {
-                        $codigo = $fila.$letra;
-                        if (! in_array($codigo, $asientosOcupados, true) && ! in_array($codigo, $asientosLista, true)) {
-                            $asientosLista[] = $codigo;
-                            if (count($asientosLista) >= $numPasajeros) {
-                                break 2;
-                            }
-                        }
-                    }
-                }
-            }
-
-            $asientosTexto = implode(', ', array_slice($asientosLista, 0, $numPasajeros));
+            $asientosTexto = ! empty($asientosLista) ? implode(', ', array_slice($asientosLista, 0, $numPasajeros)) : '';
 
             $reserva = Reserva::create([
                 'user_id' => $userId,
@@ -191,14 +173,14 @@ class ReservaClienteController extends Controller
                 'checkin_estado' => 'pendiente',
             ]);
 
-            // Pasajero titular (responsable de la reserva)
+            // Pasajero titular (responsable de la reserva; el asiento se asigna en el Check-in)
             ReservaPasajero::create([
                 'reserva_id' => $reserva->id,
                 'es_titular' => true,
                 'nombre' => $validated['nombre'],
                 'documento' => $validated['documento'],
                 'tipo_documento' => $validated['tipo_documento'] ?? 'DNI',
-                'asiento' => $asientosLista[0] ?? '14A',
+                'asiento' => $asientosLista[0] ?? null,
             ]);
 
             // Pasajeros acompañantes reales (cuando num_pasajeros > 1)
@@ -211,7 +193,7 @@ class ReservaClienteController extends Controller
                     'nombre' => is_array($acomp) ? trim((string) $acomp['nombre']) : "Pasajero acompañante {$i} ({$validated['nombre']})",
                     'documento' => is_array($acomp) ? trim((string) $acomp['documento']) : 'DNI-'.rand(10000000, 99999999),
                     'tipo_documento' => is_array($acomp) ? ($acomp['tipo_documento'] ?? 'DNI') : 'DNI',
-                    'asiento' => $asientosLista[$i - 1] ?? ('14'.chr(64 + $i)),
+                    'asiento' => $asientosLista[$i - 1] ?? null,
                 ]);
             }
 
@@ -221,14 +203,14 @@ class ReservaClienteController extends Controller
         if (Auth::user()?->esAdmin()) {
             return redirect()
                 ->route('admin.reservas.show', $reserva->id)
-                ->with('success', "¡Reserva #{$reserva->id} registrada exitosamente en la base de datos! Asientos asignados: {$asientosTexto}.");
+                ->with('success', "¡Reserva #{$reserva->id} registrada exitosamente en la base de datos!");
         }
 
         return redirect()
             ->route('pagos.show', $reserva->id)
             ->with(
                 'success',
-                "Reserva #{$reserva->id} registrada correctamente. Asientos asignados: {$asientosTexto}. Continúa con el pago."
+                "Reserva #{$reserva->id} registrada correctamente. Continúa con el pago; podrás elegir tus asientos durante el Check-in."
             );
     }
 
@@ -821,35 +803,14 @@ class ReservaClienteController extends Controller
         return DB::transaction(function () use ($data): Reserva {
             $numPax = max(1, (int) ($data['num_pasajeros'] ?? 1));
 
-            // Procesar asientos si fueron proporcionados o si el servicio incluye vuelo
+            // Guardar asientos solo si fueron enviados explícitamente; de lo contrario se asignan en Check-in
             $asientosInput = $data['asientos'] ?? '';
             $asientosLista = [];
             if (! empty($asientosInput)) {
                 $asientosLista = array_values(array_filter(array_map('trim', explode(',', (string) $asientosInput))));
             }
 
-            $incluyeVuelo = ($data['tipo_servicio'] === 'vuelo')
-                || ! empty($data['vuelo_id'])
-                || ! empty($data['detalle_snapshot']['incluye_vuelo']);
-
-            if ($incluyeVuelo && count($asientosLista) < $numPax) {
-                $asientosOcupados = ReservaPasajero::whereNotNull('asiento')->where('asiento', '!=', '')->pluck('asiento')->all();
-                $filas = range(10, 35);
-                $letras = ['A', 'B', 'C', 'D', 'E', 'F'];
-                foreach ($filas as $fila) {
-                    foreach ($letras as $letra) {
-                        $codigo = $fila.$letra;
-                        if (! in_array($codigo, $asientosOcupados, true) && ! in_array($codigo, $asientosLista, true)) {
-                            $asientosLista[] = $codigo;
-                            if (count($asientosLista) >= $numPax) {
-                                break 2;
-                            }
-                        }
-                    }
-                }
-            }
-
-            $asientosTexto = ! empty($asientosLista) ? implode(', ', array_slice($asientosLista, 0, $numPax)) : ($data['asientos'] ?? null);
+            $asientosTexto = ! empty($asientosLista) ? implode(', ', array_slice($asientosLista, 0, $numPax)) : null;
 
             $reserva = Reserva::create([
                 'user_id' => Auth::id(),

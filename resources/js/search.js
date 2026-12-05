@@ -337,7 +337,7 @@
       infantes: String(params.infants || 0),
       fecha_viaje: params.start || startDateStr || '',
     });
-    return `/asientos?${q.toString()}`;
+    return `/reservas/confirmar/vuelos?${q.toString()}`;
   };
 
   const cardHTML = (f, tags) => `
@@ -364,7 +364,7 @@
           <span>Precio final</span>
           <span>${money(total(f) * paxCount)}</span>
         </p>
-        <a class="btn-dark" data-reserve-link href="${buildReserveHref(f)}">Reservar vuelo y elegir asientos</a>
+        <a class="btn-dark" data-reserve-link href="${buildReserveHref(f)}">Reservar vuelo</a>
       </div>
     </article>`;
 

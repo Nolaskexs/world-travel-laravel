@@ -72,6 +72,16 @@
                 </div>
             @endif
 
+            {{-- ¿Qué hace el Check-in? --}}
+            <div style="background: #f8fafc; border: 1px solid #dbe3eb; border-radius: 14px; padding: 16px 20px; margin-bottom: 22px;">
+                <strong style="display: block; font-size: 14px; color: #0b2535; margin-bottom: 8px;">¿Qué hace el Check-in de vuelo? (Proceso Secundario · 48 horas antes)</strong>
+                <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; font-size: 13px; color: #334155;">
+                    <div><strong style="color: #0284c7;">1. Verifica tu vuelo:</strong> Confirmas tus tramos aéreos y validas los documentos (DNI / Pasaporte) de cada pasajero.</div>
+                    <div><strong style="color: #0284c7;">2. Elige tus asientos:</strong> Seleccionas la ubicación exacta en el mapa interactivo del avión sin recargos adicionales.</div>
+                    <div><strong style="color: #0284c7;">3. Confirma el abordaje:</strong> Bloqueas los asientos en la base de datos y obtienes tu comprobante de Check-in listo para imprimir.</div>
+                </div>
+            </div>
+
             @if ($elegibilidad['ya_realizado'])
                 {{-- PANTALLA DE CONFIRMACIÓN EXITOSA / PASE DE ABORDAJE --}}
                 <div class="checkout-grid">
@@ -291,14 +301,31 @@
                                 @endforeach
                             </div>
 
-                            <div style="margin-bottom: 20px;">
-                                <h3 style="font-size: 15px; font-weight: 700; color: #0b2535; margin: 0 0 10px;">
-                                    Pasajeros y asientos asignados
-                                </h3>
+                            @php
+                                $todosConAsiento = $reserva->pasajeros->isNotEmpty()
+                                    && ! $reserva->pasajeros->contains(fn ($p) => empty($p->asiento));
+                            @endphp
 
-                                <div class="checkout-nota" style="margin-bottom: 14px;">
-                                    Los asientos se seleccionaron durante la reserva del viaje y ya están incluidos en el pago aprobado. Desde el check-in únicamente se muestran tus asientos asignados y no pueden cambiarse.
+                            <div style="margin-bottom: 20px;">
+                                <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 10px;">
+                                    <h3 style="font-size: 15px; font-weight: 700; color: #0b2535; margin: 0;">
+                                        Pasajeros y selección de asientos
+                                    </h3>
+                                    <a href="{{ route('asientos.index', ['reserva_id' => $reserva->id]) }}"
+                                       style="display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 8px; background: #0284c7; color: #fff; font-size: 13px; font-weight: 700; text-decoration: none;">
+                                        {{ $todosConAsiento ? 'Cambiar asientos en el mapa' : 'Elegir asientos en el mapa del avión' }} &rarr;
+                                    </a>
                                 </div>
+
+                                @if (! $todosConAsiento)
+                                    <div style="background: #fffbeb; border: 1px solid #fde68a; color: #92400e; padding: 13px 15px; border-radius: 10px; margin-bottom: 14px; font-size: 13.5px;">
+                                        <strong>Paso obligatorio:</strong> Aún faltan pasajeros por asignar asiento. Haz clic en <strong>"Elegir asientos en el mapa del avión"</strong> para seleccionar tus ubicaciones antes de confirmar el check-in.
+                                    </div>
+                                @else
+                                    <div style="background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; padding: 12px 15px; border-radius: 10px; margin-bottom: 14px; font-size: 13.5px;">
+                                        <strong>Asientos seleccionados:</strong> Todos los pasajeros tienen asiento asignado. Verifica sus documentos y confirma el check-in abajo.
+                                    </div>
+                                @endif
 
                                 @foreach ($reserva->pasajeros as $idx => $pasajero)
                                     <div style="border: 1px solid #dbe3eb; border-radius: 12px; padding: 16px; margin-bottom: 14px; background: #fff;">
@@ -315,9 +342,15 @@
                                                     </span>
                                                 @endif
                                             </div>
-                                            <span style="padding: 6px 12px; background: #e0f2fe; color: #0369a1; border-radius: 8px; font-weight: 800; font-size: 13px;">
-                                                Asiento asignado: {{ $pasajero->asiento ?: 'Asignado en puerta' }}
-                                            </span>
+                                            @if ($pasajero->asiento)
+                                                <span style="padding: 6px 12px; background: #dcfce7; color: #166534; border-radius: 8px; font-weight: 800; font-size: 13px;">
+                                                    Asiento elegido: {{ $pasajero->asiento }}
+                                                </span>
+                                            @else
+                                                <span style="padding: 6px 12px; background: #fef3c7; color: #92400e; border-radius: 8px; font-weight: 700; font-size: 13px;">
+                                                    Pendiente de selección
+                                                </span>
+                                            @endif
                                         </div>
 
                                         <div style="display: grid; grid-template-columns: 0.9fr 1.2fr 1fr; gap: 12px;">
@@ -365,8 +398,11 @@
                                 <span>Confirmo que los datos y documentos de los pasajeros son verídicos y acepto registrar el check-in para los asientos asignados.</span>
                             </label>
 
-                            <button type="submit" class="checkout-submit" id="btnConfirmarCheckin">
-                                Confirmar check-in
+                            <button type="submit"
+                                    class="checkout-submit"
+                                    id="btnConfirmarCheckin"
+                                    {{ $todosConAsiento ? '' : 'disabled style=opacity:0.55;cursor:not-allowed;' }}>
+                                {{ $todosConAsiento ? 'Confirmar check-in' : 'Primero elige los asientos en el mapa' }}
                                 <span aria-hidden="true">&rarr;</span>
                             </button>
                         </form>
@@ -415,9 +451,9 @@
                             <strong>{{ $reserva->pasajeros->count() ?: $reserva->num_pasajeros }}</strong>
                         </div>
                         <div class="checkout-fila">
-                            <span>Asientos asignados</span>
+                            <span>Asientos seleccionados</span>
                             <strong style="color: #0284c7;">
-                                {{ $reserva->pasajeros->pluck('asiento')->filter()->implode(', ') ?: ($reserva->asientos ?: 'Asignados') }}
+                                {{ $reserva->pasajeros->pluck('asiento')->filter()->implode(', ') ?: 'Pendiente (elegir en el mapa)' }}
                             </strong>
                         </div>
 

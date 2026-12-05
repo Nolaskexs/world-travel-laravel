@@ -26,30 +26,9 @@
 
             <x-checkout-cabecera
                 titulo="Confirma tu reserva de vuelo"
-                descripcion="Verifica la ruta, los pasajeros y los asientos antes de registrar tu vuelo."
+                descripcion="Verifica la ruta y los datos de los pasajeros antes de registrar tu vuelo."
                 eyebrow="WORLD TRAVEL / VUELOS"
-                volver="{{ route('asientos.index', array_filter([
-                    'vuelo_id' => $vuelo->id ?? null,
-                    'origin' => $origen,
-                    'destination' => $destino,
-                    'origin_iata' => $origenIata,
-                    'destination_iata' => $destinoIata,
-                    'codigo_vuelo' => $codigoVuelo,
-                    'aerolinea' => $aerolinea,
-                    'precio' => $precioAdulto,
-                    'impuestos' => $impuestos,
-                    'precio_menor' => $precioMenor,
-                    'precio_infante' => $precioInfante,
-                    'duracion' => $duracion,
-                    'escalas' => $escalas,
-                    'hora_salida' => $horaSalida,
-                    'fecha_viaje' => $fechaViaje,
-                    'adultos' => $adultos,
-                    'menores' => $menores,
-                    'infantes' => $infantes,
-                    'asientos' => $asientos,
-                    'con_tarifa_asientos' => $conTarifaAsientos ? 1 : null,
-                ], fn ($v) => $v !== null && $v !== '')) }}"
+                volver="{{ route('search') }}"
             />
 
             <div class="checkout-grid">
@@ -59,7 +38,7 @@
                     titulo="Información del pasajero principal"
                     descripcion="Ingresa los datos del responsable de la reserva del vuelo."
                     boton="Continuar al pago"
-                    nota="Al continuar, la reserva se registrará y pasarás al pago. El cargo por asientos solo se aplica si seleccionaste asientos con tarifa."
+                    nota="Al continuar, la reserva se registrará y pasarás al pago. Podrás elegir tus asientos en el mapa del avión durante el Check-in (48h antes del vuelo)."
                 >
                     <x-slot:hidden>
                         <input type="hidden" name="vuelo_id" value="{{ $vuelo->id ?? '' }}">
@@ -126,7 +105,7 @@
                         </div>
                         <div class="checkout-fila">
                             <span>Asientos</span>
-                            <strong>{{ $asientos ?: 'Por asignar' }}</strong>
+                            <strong>Se eligen en el Check-in (48h antes)</strong>
                         </div>
                         <div class="checkout-fila">
                             <span>Tarifa base</span>

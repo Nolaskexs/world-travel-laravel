@@ -211,6 +211,16 @@
                 text-transform: uppercase;
                 letter-spacing: 0.5px;
             }
+            .user-table-badge {
+                display: inline-block;
+                padding: 4px 10px;
+                border-radius: 6px;
+                font-size: 11px;
+                font-weight: 700;
+                text-transform: uppercase;
+                letter-spacing: 0.4px;
+                white-space: nowrap;
+            }
             .badge--confirmada, .badge--checkin, .badge--checkin_realizado {
                 background: #dcfce7;
                 color: #166534;
@@ -432,6 +442,18 @@
             </div>
         @endif
 
+        @if (session('info'))
+            <div style="background: #eff6ff; border: 1px solid #93c5fd; color: #1e40af; padding: 14px 20px; border-radius: 12px; margin-top: 1.5rem; font-weight: 600;">
+                <span>{{ session('info') }}</span>
+            </div>
+        @endif
+
+        @if (session('error'))
+            <div style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 14px 20px; border-radius: 12px; margin-top: 1.5rem; font-weight: 600;">
+                <span>{{ session('error') }}</span>
+            </div>
+        @endif
+
         {{-- Hero de bienvenida --}}
         <section class="user-hero">
             <div class="user-hero__glow"></div>
@@ -537,6 +559,31 @@
                                         <svg class="i" style="width: 13px; height: 13px; fill: currentColor;"><use href="#i-check"/></svg>
                                         <span>Asientos: {{ $viaje['asientos_texto'] }}</span>
                                     </div>
+                                @elseif (!empty($viaje['checkin_aplica']) && $viaje['estado'] !== 'pendiente')
+                                    <div style="margin: 4px 0 0; font-size: 11.5px; color: #64748b; font-weight: 600;">
+                                        Asientos: Por asignar en Check-in
+                                    </div>
+                                @endif
+                                @if (!empty($viaje['checkin_aplica']))
+                                    <div style="margin: 6px 0 8px; font-size: 12px; font-weight: 600;">
+                                        @if (!empty($viaje['checkin_realizado']))
+                                            <span style="display: inline-block; padding: 3px 9px; border-radius: 6px; background: #dbeafe; color: #1d4ed8;">
+                                                Check-in realizado
+                                            </span>
+                                        @elseif (!empty($viaje['checkin_puede']))
+                                            <span style="display: inline-block; padding: 3px 9px; border-radius: 6px; background: #dcfce7; color: #166534;">
+                                                Check-in: {{ $viaje['checkin_contador'] ?: 'Disponible ahora' }}
+                                            </span>
+                                        @elseif ($viaje['estado'] === 'pendiente')
+                                            <span style="display: inline-block; padding: 3px 9px; border-radius: 6px; background: #fef3c7; color: #92400e;">
+                                                Check-in: Requiere pago previo
+                                            </span>
+                                        @else
+                                            <span style="display: inline-block; padding: 3px 9px; border-radius: 6px; background: #fef3c7; color: #92400e;">
+                                                Check-in: {{ $viaje['checkin_contador'] ?: 'Próximamente' }} (48h antes)
+                                            </span>
+                                        @endif
+                                    </div>
                                 @endif
                                 <div class="user-trip-card__footer">
                                     <div class="user-trip-card__price">
@@ -550,17 +597,11 @@
                                                 <svg class="i" style="width: 14px; height: 14px;"><use href="#i-right"/></svg>
                                             </a>
                                         @else
-                                            @if (!empty($viaje['checkin_aplica']))
-                                                @if (!empty($viaje['checkin_puede']) || !empty($viaje['checkin_realizado']))
-                                                    <a href="{{ $viaje['checkin_url'] }}" class="user-trip-card__btn user-trip-card__btn--dark">
-                                                        <svg class="i" style="width: 14px; height: 14px;"><use href="#i-plane"/></svg>
-                                                        <span>{{ !empty($viaje['checkin_realizado']) ? 'Ver check-in' : 'Realizar check-in' }}</span>
-                                                    </a>
-                                                @else
-                                                    <a href="{{ $viaje['detalle_url'] ?? $viaje['checkin_url'] }}" class="user-trip-card__btn" style="background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1;">
-                                                        <span>Ver detalle</span>
-                                                    </a>
-                                                @endif
+                                            @if (!empty($viaje['checkin_aplica']) && (!empty($viaje['checkin_puede']) || !empty($viaje['checkin_realizado'])))
+                                                <a href="{{ $viaje['checkin_url'] }}" class="user-trip-card__btn user-trip-card__btn--dark">
+                                                    <svg class="i" style="width: 14px; height: 14px;"><use href="#i-plane"/></svg>
+                                                    <span>{{ !empty($viaje['checkin_realizado']) ? 'Ver check-in' : 'Hacer Check-in' }}</span>
+                                                </a>
                                             @else
                                                 <a href="{{ $viaje['detalle_url'] ?? '#' }}" class="user-trip-card__btn" style="background: #f1f5f9; color: #0f172a; border: 1px solid #cbd5e1;">
                                                     <span>Ver detalle</span>
@@ -634,6 +675,7 @@
                                     <th>Asientos Asignados</th>
                                     <th>Total</th>
                                     <th>Estado</th>
+                                    <th>Check-in</th>
                                     <th>Acción</th>
                                 </tr>
                             </thead>
@@ -642,6 +684,10 @@
                                     @php
                                         $esNac = ($res->paquete && ($res->paquete->pais === 'Perú' || strtolower($res->paquete->continente ?? '') === 'nacional'))
                                             || ($res->vuelo && $res->vuelo->origen?->pais === 'Perú' && $res->vuelo->destino?->pais === 'Perú');
+                                        $pagoAprobadoVuelo = $res->pagos->first(fn ($p) => $p->estado === 'aprobado' && $p->proveedor === 'simulador');
+                                        $checkinRes = $res->evaluarElegibilidadCheckin();
+                                        $checkinPuede = (bool) ($checkinRes['elegible'] ?? false);
+                                        $checkinRealizado = ($res->checkin_estado === 'realizado') || (($checkinRes['ya_realizado'] ?? false) === true);
                                     @endphp
                                     <tr>
                                         <td style="font-weight: 700; color: #0284c7;">{{ $res->id }}</td>
@@ -689,32 +735,44 @@
                                             <strong>US$ {{ number_format((float) $res->total, 2) }}</strong>
                                         </td>
                                         <td>
-                                            <span class="user-trip-card__badge badge--{{ $res->estado }}" style="display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700;">
+                                            <span class="user-table-badge badge--{{ $res->estado }}">
                                                 {{ ucfirst($res->estado) }}
                                             </span>
                                         </td>
                                         <td>
-                                            @php
-                                                $pagoAprobadoVuelo = $res->pagos->first(fn ($p) => $p->estado === 'aprobado' && $p->proveedor === 'simulador');
-                                                $checkinRes = $res->evaluarElegibilidadCheckin();
-                                                $checkinPuede = (bool) ($checkinRes['elegible'] ?? false);
-                                                $checkinRealizado = ($res->checkin_estado === 'realizado') || (($checkinRes['ya_realizado'] ?? null) === 'realizado');
-                                            @endphp
+                                            @if ($checkinRealizado)
+                                                <span class="user-table-badge badge--checkin_realizado">Realizado</span>
+                                                <div style="margin-top: 5px;">
+                                                    <a href="{{ route('checkin.show', $res->id) }}" class="btn-ghost" style="padding: 4px 9px; border-radius: 6px; font-size: 11px; white-space: nowrap;">
+                                                        Ver check-in
+                                                    </a>
+                                                </div>
+                                            @elseif ($checkinPuede)
+                                                <span class="user-table-badge badge--checkin">{{ $checkinRes['contador_texto'] ?? 'Disponible' }}</span>
+                                                <div style="margin-top: 5px;">
+                                                    <a href="{{ route('checkin.show', $res->id) }}" class="btn-dark" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; background: #0284c7; white-space: nowrap;">
+                                                        Hacer Check-in
+                                                    </a>
+                                                </div>
+                                            @else
+                                                <span class="user-table-badge badge--pendiente">{{ $checkinRes['contador_texto'] ?? $checkinRes['etiqueta'] }}</span>
+                                                @if (!empty($checkinRes['disponible_desde']))
+                                                    <small style="display: block; font-size: 10.5px; color: #64748b; margin-top: 3px;">
+                                                        Abre el {{ $checkinRes['disponible_desde']->format('d/m/Y H:i') }}
+                                                    </small>
+                                                @endif
+                                            @endif
+                                        </td>
+                                        <td>
                                             <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
                                                 @if ($res->estado === 'pendiente')
                                                     <a href="{{ route('pagos.show', $res->id) }}" class="btn-dark" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; background: #0284c7; white-space: nowrap;">
                                                         Pagar Reserva
                                                     </a>
                                                 @endif
-                                                @if ($checkinPuede || $checkinRealizado)
-                                                    <a href="{{ route('checkin.show', $res->id) }}" class="btn-dark" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; white-space: nowrap;">
-                                                        {{ $checkinRealizado ? 'Ver check-in' : 'Realizar check-in' }}
-                                                    </a>
-                                                @else
-                                                    <a href="{{ route('reservas.detalle', $res->id) }}" class="btn-ghost" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; white-space: nowrap;">
-                                                        Ver detalle
-                                                    </a>
-                                                @endif
+                                                <a href="{{ route('reservas.detalle', $res->id) }}" class="btn-ghost" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; white-space: nowrap;">
+                                                    Ver detalle
+                                                </a>
                                                 @if ($pagoAprobadoVuelo)
                                                     <a href="{{ route('pagos.comprobante', $pagoAprobadoVuelo->id) }}" class="btn-ghost" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; white-space: nowrap;">
                                                         Ver comprobante
@@ -773,7 +831,7 @@
                                             <strong>US$ {{ number_format((float) $res->total, 2) }}</strong>
                                         </td>
                                         <td>
-                                            <span class="user-trip-card__badge badge--{{ $res->estado }}" style="display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700;">
+                                            <span class="user-table-badge badge--{{ $res->estado }}">
                                                 {{ ucfirst($res->estado) }}
                                             </span>
                                         </td>
@@ -826,6 +884,7 @@
                                     <th>Asientos Asignados</th>
                                     <th>Total</th>
                                     <th>Estado</th>
+                                    <th>Check-in</th>
                                     <th>Acción</th>
                                 </tr>
                             </thead>
@@ -833,6 +892,11 @@
                                 @foreach ($categoriasReservas['paquetes'] as $res)
                                     @php
                                         $asientosList = $res->pasajeros->pluck('asiento')->filter()->values();
+                                        $pagoAprobadoPaq = $res->pagos->first(fn ($p) => $p->estado === 'aprobado' && $p->proveedor === 'simulador');
+                                        $checkinRes = $res->evaluarElegibilidadCheckin();
+                                        $checkinPuede = (bool) ($checkinRes['elegible'] ?? false);
+                                        $checkinRealizado = ($res->checkin_estado === 'realizado') || (($checkinRes['ya_realizado'] ?? false) === true);
+                                        $checkinAplica = (bool) ($checkinRes['incluye_vuelo'] ?? false);
                                     @endphp
                                     <tr>
                                         <td style="font-weight: 700; color: #0284c7;">{{ $res->id }}</td>
@@ -889,37 +953,51 @@
                                             <strong>US$ {{ number_format((float) $res->total, 2) }}</strong>
                                         </td>
                                         <td>
-                                            <span class="user-trip-card__badge badge--{{ $res->estado }}" style="display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700;">
+                                            <span class="user-table-badge badge--{{ $res->estado }}">
                                                 {{ ucfirst($res->estado) }}
                                             </span>
                                         </td>
                                         <td>
-                                            @php
-                                                $pagoAprobadoPaq = $res->pagos->first(fn ($p) => $p->estado === 'aprobado' && $p->proveedor === 'simulador');
-                                                $checkinRes = $res->evaluarElegibilidadCheckin();
-                                                $checkinPuede = (bool) ($checkinRes['elegible'] ?? false);
-                                                $checkinRealizado = ($res->checkin_estado === 'realizado') || (($checkinRes['ya_realizado'] ?? null) === 'realizado');
-                                                $checkinAplica = (bool) ($checkinRes['incluye_vuelo'] ?? false);
-                                            @endphp
+                                            @if (! $checkinAplica)
+                                                <span class="user-table-badge" style="background: #f1f5f9; color: #64748b;">No aplica</span>
+                                                <small style="display: block; font-size: 10.5px; color: #64748b; margin-top: 3px;">Sin vuelo incluido</small>
+                                            @elseif ($checkinRealizado)
+                                                <span class="user-table-badge badge--checkin_realizado">Realizado</span>
+                                                <div style="margin-top: 5px;">
+                                                    <a href="{{ route('checkin.show', $res->id) }}" class="btn-ghost" style="padding: 4px 9px; border-radius: 6px; font-size: 11px; white-space: nowrap;">
+                                                        Ver check-in
+                                                    </a>
+                                                </div>
+                                            @elseif ($checkinPuede)
+                                                <span class="user-table-badge badge--checkin">{{ $checkinRes['contador_texto'] ?? 'Disponible' }}</span>
+                                                <div style="margin-top: 5px;">
+                                                    <a href="{{ route('checkin.show', $res->id) }}" class="btn-dark" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; background: #0284c7; white-space: nowrap;">
+                                                        Hacer Check-in
+                                                    </a>
+                                                </div>
+                                            @else
+                                                <span class="user-table-badge badge--pendiente">{{ $checkinRes['contador_texto'] ?? $checkinRes['etiqueta'] }}</span>
+                                                @if (!empty($checkinRes['disponible_desde']))
+                                                    <small style="display: block; font-size: 10.5px; color: #64748b; margin-top: 3px;">
+                                                        Abre el {{ $checkinRes['disponible_desde']->format('d/m/Y H:i') }}
+                                                    </small>
+                                                @elseif ($res->estado === 'pendiente')
+                                                    <small style="display: block; font-size: 10.5px; color: #64748b; margin-top: 3px;">
+                                                        Paga para habilitar
+                                                    </small>
+                                                @endif
+                                            @endif
+                                        </td>
+                                        <td>
                                             <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
                                                 @if ($res->estado === 'pendiente')
                                                     <a href="{{ route('pagos.show', $res->id) }}" class="btn-dark" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; background: #0284c7; white-space: nowrap;">
                                                         Pagar Reserva
                                                     </a>
                                                 @endif
-                                                @if ($checkinAplica && ($checkinPuede || $checkinRealizado))
-                                                    <a href="{{ route('checkin.show', $res->id) }}" class="btn-dark" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; white-space: nowrap;">
-                                                        {{ $checkinRealizado ? 'Ver check-in' : 'Realizar check-in' }}
-                                                    </a>
-                                                @elseif ($checkinAplica)
-                                                    <a href="{{ route('reservas.detalle', $res->id) }}" class="btn-ghost" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; white-space: nowrap;">
-                                                        Ver detalle
-                                                    </a>
-                                                @else
-                                                    <a href="{{ route('reservas.detalle', $res->id) }}" class="btn-ghost" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; white-space: nowrap;">
-                                                        Ver detalle
-                                                    </a>
-                                                @endif
+                                                <a href="{{ route('reservas.detalle', $res->id) }}" class="btn-ghost" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; white-space: nowrap;">
+                                                    Ver detalle
+                                                </a>
                                                 @if ($pagoAprobadoPaq)
                                                     <a href="{{ route('pagos.comprobante', $pagoAprobadoPaq->id) }}" class="btn-ghost" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; white-space: nowrap;">
                                                         Ver comprobante
@@ -955,6 +1033,7 @@
                                     <th>Asientos Asignados</th>
                                     <th>Total</th>
                                     <th>Estado</th>
+                                    <th>Check-in</th>
                                     <th>Acción</th>
                                 </tr>
                             </thead>
@@ -962,6 +1041,11 @@
                                 @foreach ($categoriasReservas['ofertas'] as $res)
                                     @php
                                         $asientosList = $res->pasajeros->pluck('asiento')->filter()->values();
+                                        $pagoAprobadoOferta = $res->pagos->first(fn ($p) => $p->estado === 'aprobado' && $p->proveedor === 'simulador');
+                                        $checkinRes = $res->evaluarElegibilidadCheckin();
+                                        $checkinPuede = (bool) ($checkinRes['elegible'] ?? false);
+                                        $checkinRealizado = ($res->checkin_estado === 'realizado') || (($checkinRes['ya_realizado'] ?? false) === true);
+                                        $checkinAplica = (bool) ($checkinRes['incluye_vuelo'] ?? false);
                                     @endphp
                                     <tr>
                                         <td style="font-weight: 700; color: #0284c7;">{{ $res->id }}</td>
@@ -1009,33 +1093,46 @@
                                             <strong>US$ {{ number_format((float) $res->total, 2) }}</strong>
                                         </td>
                                         <td>
-                                            <span class="user-trip-card__badge badge--{{ $res->estado }}" style="display: inline-block; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 700;">
+                                            <span class="user-table-badge badge--{{ $res->estado }}">
                                                 {{ ucfirst($res->estado) }}
                                             </span>
                                         </td>
                                         <td>
-                                            @php
-                                                $pagoAprobadoOferta = $res->pagos->first(fn ($p) => $p->estado === 'aprobado' && $p->proveedor === 'simulador');
-                                                $checkinRes = $res->evaluarElegibilidadCheckin();
-                                                $checkinPuede = (bool) ($checkinRes['elegible'] ?? false);
-                                                $checkinRealizado = ($res->checkin_estado === 'realizado') || (($checkinRes['ya_realizado'] ?? null) === 'realizado');
-                                                $checkinAplica = (bool) ($checkinRes['incluye_vuelo'] ?? false);
-                                            @endphp
+                                            @if (! $checkinAplica)
+                                                <span class="user-table-badge" style="background: #f1f5f9; color: #64748b;">No aplica</span>
+                                            @elseif ($checkinRealizado)
+                                                <span class="user-table-badge badge--checkin_realizado">Realizado</span>
+                                                <div style="margin-top: 5px;">
+                                                    <a href="{{ route('checkin.show', $res->id) }}" class="btn-ghost" style="padding: 4px 9px; border-radius: 6px; font-size: 11px; white-space: nowrap;">
+                                                        Ver check-in
+                                                    </a>
+                                                </div>
+                                            @elseif ($checkinPuede)
+                                                <span class="user-table-badge badge--checkin">{{ $checkinRes['contador_texto'] ?? 'Disponible' }}</span>
+                                                <div style="margin-top: 5px;">
+                                                    <a href="{{ route('checkin.show', $res->id) }}" class="btn-dark" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; background: #0284c7; white-space: nowrap;">
+                                                        Hacer Check-in
+                                                    </a>
+                                                </div>
+                                            @else
+                                                <span class="user-table-badge badge--pendiente">{{ $checkinRes['contador_texto'] ?? $checkinRes['etiqueta'] }}</span>
+                                                @if (!empty($checkinRes['disponible_desde']))
+                                                    <small style="display: block; font-size: 10.5px; color: #64748b; margin-top: 3px;">
+                                                        Abre el {{ $checkinRes['disponible_desde']->format('d/m/Y H:i') }}
+                                                    </small>
+                                                @endif
+                                            @endif
+                                        </td>
+                                        <td>
                                             <div style="display: flex; gap: 6px; flex-wrap: wrap; align-items: center;">
                                                 @if ($res->estado === 'pendiente')
                                                     <a href="{{ route('pagos.show', $res->id) }}" class="btn-dark" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; background: #0284c7; white-space: nowrap;">
                                                         Pagar Reserva
                                                     </a>
                                                 @endif
-                                                @if ($checkinAplica && ($checkinPuede || $checkinRealizado))
-                                                    <a href="{{ route('checkin.show', $res->id) }}" class="btn-dark" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; white-space: nowrap;">
-                                                        {{ $checkinRealizado ? 'Ver check-in' : 'Realizar check-in' }}
-                                                    </a>
-                                                @else
-                                                    <a href="{{ route('reservas.detalle', $res->id) }}" class="btn-ghost" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; white-space: nowrap;">
-                                                        Ver detalle
-                                                    </a>
-                                                @endif
+                                                <a href="{{ route('reservas.detalle', $res->id) }}" class="btn-ghost" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; white-space: nowrap;">
+                                                    Ver detalle
+                                                </a>
                                                 @if ($pagoAprobadoOferta)
                                                     <a href="{{ route('pagos.comprobante', $pagoAprobadoOferta->id) }}" class="btn-ghost" style="padding: 5px 10px; border-radius: 6px; font-size: 11.5px; white-space: nowrap;">
                                                         Ver comprobante

@@ -257,11 +257,11 @@ class EndToEndReservaFlowTest extends TestCase
         $response->assertSee('Acompañante Dos');
     }
 
-    public function test_7_reserva_sin_asientos_explicitamente_elegidos_recibe_asientos_auto_asignados(): void
+    public function test_7_reserva_sin_checkin_mantiene_asientos_pendientes_hasta_checkin(): void
     {
         $this->actingAs($this->cliente);
 
-        $responseStore = $this->post(route('reservas.store'), [
+        $this->post(route('reservas.store'), [
             'nombre' => 'Viajero Sin Asiento Manual',
             'email' => 'carlos@example.com',
             'documento' => '11223344',
@@ -269,20 +269,18 @@ class EndToEndReservaFlowTest extends TestCase
             'fecha_viaje' => now()->addDays(15)->format('Y-m-d'),
             'num_pasajeros' => 2,
             'total' => 3600.00,
-            // Asientos omitidos o vacíos
-            'asientos' => '',
         ]);
 
         $reserva = Reserva::where('user_id', $this->cliente->id)->latest('id')->first();
         $this->assertNotNull($reserva);
+        $this->assertNull($reserva->asientos);
 
         $pasajeros = ReservaPasajero::where('reserva_id', $reserva->id)->get();
         $this->assertCount(2, $pasajeros);
 
-        // Cada pasajero debe tener un asiento real asignado automáticamente (no nulo ni vacío)
+        // Los asientos permanecen pendientes hasta el proceso de Check-in
         foreach ($pasajeros as $pasajero) {
-            $this->assertNotNull($pasajero->asiento);
-            $this->assertNotEmpty($pasajero->asiento);
+            $this->assertNull($pasajero->asiento);
         }
     }
 
@@ -339,11 +337,12 @@ class EndToEndReservaFlowTest extends TestCase
         ]);
         $reserva->update(['estado' => 'confirmada']);
 
-        // 5. Dashboard muestra el paquete en su sección, inclusiones y botón Ver comprobante junto a Check-in
+        // 5. Dashboard muestra el paquete en su sección, inclusiones, contador Check-in y botón Ver comprobante
         $respDash = $this->get(route('dashboard'));
         $respDash->assertOk()
             ->assertSee('Hotel incluido')
-            ->assertSee('Check-in / Asientos')
+            ->assertSee('Faltan 13 días')
+            ->assertSee('Ver detalle')
             ->assertSee('Ver comprobante')
             ->assertSee(route('pagos.comprobante', $pago->id));
 
@@ -363,5 +362,77 @@ class EndToEndReservaFlowTest extends TestCase
         $this->get(route('search'))
             ->assertOk()
             ->assertDontSee('id="closeFilters"', false);
+    }
+
+    public function test_10_checkin_habilitado_a_48h_permite_elegir_asientos_y_confirmar(): void
+    {
+        $this->paquete->update(['incluye_vuelo' => true]);
+
+        $this->actingAs($this->cliente);
+
+        // Paquete reservado para mañana (dentro de las 48h previas)
+        $this->post(route('reservas.store'), [
+            'nombre' => 'Carlos Viajero',
+            'email' => 'carlos@example.com',
+            'documento' => '78945612',
+            'paquete_id' => $this->paquete->id,
+            'fecha_viaje' => now()->addDay()->format('Y-m-d'),
+            'num_pasajeros' => 1,
+            'total' => 1800.00,
+        ]);
+
+        $reserva = Reserva::where('user_id', $this->cliente->id)->latest('id')->firstOrFail();
+
+        Pago::create([
+            'reserva_id' => $reserva->id,
+            'proveedor' => 'simulador',
+            'metodo' => 'tarjeta',
+            'monto_original' => 1800.00,
+            'moneda_original' => 'USD',
+            'monto' => 1800.00,
+            'moneda' => 'USD',
+            'tipo_cambio' => 1,
+            'estado' => 'aprobado',
+            'verificado_en' => now(),
+        ]);
+        $reserva->update(['estado' => 'confirmada']);
+
+        // Dashboard muestra Check-in habilitado para mañana
+        $this->get(route('dashboard'))
+            ->assertOk()
+            ->assertSee('Disponible ahora')
+            ->assertSee('Hacer Check-in');
+
+        // Pantalla de Check-in explica el proceso y enlaza al mapa de asientos
+        $this->get(route('checkin.show', $reserva->id))
+            ->assertOk()
+            ->assertSee('¿Qué hace el Check-in de vuelo?')
+            ->assertSee('Elegir asientos en el mapa del avión');
+
+        // Seleccionar asiento en /asientos?reserva_id=...
+        $this->get(route('asientos.index', ['reserva_id' => $reserva->id]))
+            ->assertOk()
+            ->assertSee('Check-in activo');
+
+        $this->post(route('asientos.guardar'), [
+            'reserva_id' => $reserva->id,
+            'asientos' => ['15B'],
+        ])->assertRedirect(route('checkin.show', $reserva->id));
+
+        // Confirmar el Check-in final
+        $this->post(route('checkin.store', $reserva->id), [
+            'acepta_condiciones' => '1',
+            'pasajeros' => [
+                $reserva->pasajeros()->first()->id => [
+                    'tipo_documento' => 'DNI',
+                    'documento' => '78945612',
+                    'nacionalidad' => 'Peruana',
+                ],
+            ],
+        ])->assertRedirect(route('checkin.show', $reserva->id));
+
+        $reserva->refresh();
+        $this->assertSame('realizado', $reserva->checkin_estado);
+        $this->assertSame('15B', $reserva->pasajeros()->first()->asiento);
     }
 }

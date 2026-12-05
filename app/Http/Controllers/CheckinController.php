@@ -103,7 +103,14 @@ class CheckinController extends Controller
                 ];
             }
 
-            // Actualizar datos revisados/completados de los pasajeros sin modificar nunca el asiento asignado
+            if ($reservaActual->pasajeros->isEmpty() || $reservaActual->pasajeros->contains(fn ($p) => empty($p->asiento))) {
+                return [
+                    'ok' => false,
+                    'mensaje' => 'Primero debes seleccionar los asientos de todos los pasajeros en el mapa del avión antes de confirmar el check-in.',
+                ];
+            }
+
+            // Actualizar datos revisados/completados de los pasajeros sin alterar sus asientos elegidos
             $pasajerosInput = $validated['pasajeros'] ?? [];
             foreach ($reservaActual->pasajeros as $pasajero) {
                 $datosPax = $pasajerosInput[$pasajero->id] ?? null;

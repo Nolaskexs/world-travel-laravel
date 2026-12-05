@@ -413,6 +413,10 @@ class Reserva extends Model
      *   modo_demo: bool,
      *   motivo: string,
      *   etiqueta: string,
+     *   contador_texto: string,
+     *   dias_para_vuelo: ?int,
+     *   dias_para_habilitar: ?int,
+     *   horas_para_habilitar: ?int,
      *   mensaje: string,
      *   fecha_salida: ?Carbon,
      *   disponible_desde: ?Carbon
@@ -430,6 +434,10 @@ class Reserva extends Model
                 'modo_demo' => false,
                 'motivo' => 'no_incluye_vuelo',
                 'etiqueta' => 'Sin vuelo incluido',
+                'contador_texto' => 'No aplica',
+                'dias_para_vuelo' => null,
+                'dias_para_habilitar' => null,
+                'horas_para_habilitar' => null,
                 'mensaje' => 'Esta reserva no incluye servicio de vuelo aéreo, por lo que no requiere check-in.',
                 'fecha_salida' => null,
                 'disponible_desde' => null,
@@ -444,6 +452,10 @@ class Reserva extends Model
                 'modo_demo' => false,
                 'motivo' => 'cancelada',
                 'etiqueta' => 'Reserva cancelada',
+                'contador_texto' => 'Cancelada',
+                'dias_para_vuelo' => null,
+                'dias_para_habilitar' => null,
+                'horas_para_habilitar' => null,
                 'mensaje' => 'No es posible realizar check-in en una reserva cancelada.',
                 'fecha_salida' => null,
                 'disponible_desde' => null,
@@ -458,6 +470,10 @@ class Reserva extends Model
                 'modo_demo' => false,
                 'motivo' => 'reserva_no_confirmada',
                 'etiqueta' => 'Pendiente de confirmación y pago',
+                'contador_texto' => 'Requiere pago',
+                'dias_para_vuelo' => null,
+                'dias_para_habilitar' => null,
+                'horas_para_habilitar' => null,
                 'mensaje' => 'La reserva debe estar confirmada y pagada antes de realizar el check-in.',
                 'fecha_salida' => null,
                 'disponible_desde' => null,
@@ -472,6 +488,10 @@ class Reserva extends Model
                 'modo_demo' => false,
                 'motivo' => 'pago_pendiente',
                 'etiqueta' => 'Pago requerido',
+                'contador_texto' => 'Requiere pago',
+                'dias_para_vuelo' => null,
+                'dias_para_habilitar' => null,
+                'horas_para_habilitar' => null,
                 'mensaje' => 'El pago de esta reserva aún no está aprobado. Completa el pago para habilitar el check-in.',
                 'fecha_salida' => null,
                 'disponible_desde' => null,
@@ -482,7 +502,11 @@ class Reserva extends Model
         $fechaSalida = $salidaInfo['fecha'];
         $tieneHoraExacta = $salidaInfo['tiene_hora_exacta'];
         $ventanaHoras = max(1, (int) config('checkin.ventana_horas', 48));
-        $disponibleDesde = $fechaSalida?->copy()->subHours($ventanaHoras);
+        $disponibleDesde = $fechaSalida
+            ? ($tieneHoraExacta
+                ? $fechaSalida->copy()->subHours($ventanaHoras)
+                : $fechaSalida->copy()->startOfDay()->subHours($ventanaHoras))
+            : null;
 
         if ($this->checkin_estado === 'realizado') {
             return [
@@ -492,6 +516,10 @@ class Reserva extends Model
                 'modo_demo' => false,
                 'motivo' => 'ya_realizado',
                 'etiqueta' => 'Check-in realizado',
+                'contador_texto' => 'Check-in realizado',
+                'dias_para_vuelo' => $fechaSalida ? max(0, (int) now()->startOfDay()->diffInDays($fechaSalida->copy()->startOfDay(), false)) : null,
+                'dias_para_habilitar' => 0,
+                'horas_para_habilitar' => 0,
                 'mensaje' => 'Check-in completado el '.($this->checkin_realizado_en?->format('d/m/Y H:i') ?? 'registro confirmado').'.',
                 'fecha_salida' => $fechaSalida,
                 'disponible_desde' => $disponibleDesde,
@@ -506,6 +534,10 @@ class Reserva extends Model
                 'modo_demo' => false,
                 'motivo' => 'sin_fecha',
                 'etiqueta' => 'Fecha pendiente',
+                'contador_texto' => 'Fecha pendiente',
+                'dias_para_vuelo' => null,
+                'dias_para_habilitar' => null,
+                'horas_para_habilitar' => null,
                 'mensaje' => 'El vuelo asociado aún no cuenta con una fecha y hora de salida válidas.',
                 'fecha_salida' => null,
                 'disponible_desde' => null,
@@ -526,6 +558,10 @@ class Reserva extends Model
                     'modo_demo' => true,
                     'motivo' => 'elegible',
                     'etiqueta' => 'Check-in disponible (Modo Demo)',
+                    'contador_texto' => 'Disponible ahora',
+                    'dias_para_vuelo' => 0,
+                    'dias_para_habilitar' => 0,
+                    'horas_para_habilitar' => 0,
                     'mensaje' => 'Check-in habilitado mediante modo demostración controlado sin modificar la fecha real del vuelo.',
                     'fecha_salida' => $fechaSalida,
                     'disponible_desde' => $disponibleDesde,
@@ -539,11 +575,17 @@ class Reserva extends Model
                 'modo_demo' => false,
                 'motivo' => 'vuelo_pasado',
                 'etiqueta' => 'Check-in cerrado',
+                'contador_texto' => 'Vuelo finalizado',
+                'dias_para_vuelo' => 0,
+                'dias_para_habilitar' => null,
+                'horas_para_habilitar' => null,
                 'mensaje' => 'La fecha de salida del vuelo ('.$fechaSalida->format('d/m/Y H:i').') ya transcurrió.',
                 'fecha_salida' => $fechaSalida,
                 'disponible_desde' => $disponibleDesde,
             ];
         }
+
+        $diasParaVuelo = max(0, (int) $ahora->copy()->startOfDay()->diffInDays($fechaSalida->copy()->startOfDay(), false));
 
         if ($ahora->lt($disponibleDesde)) {
             if ($this->enModoDemoCheckin()) {
@@ -554,11 +596,23 @@ class Reserva extends Model
                     'modo_demo' => true,
                     'motivo' => 'elegible',
                     'etiqueta' => 'Check-in disponible (Modo Demo)',
+                    'contador_texto' => 'Disponible ahora',
+                    'dias_para_vuelo' => $diasParaVuelo,
+                    'dias_para_habilitar' => 0,
+                    'horas_para_habilitar' => 0,
                     'mensaje' => 'Check-in habilitado mediante modo demostración controlado (ventana normal desde el '.$disponibleDesde->format('d/m/Y H:i').').',
                     'fecha_salida' => $fechaSalida,
                     'disponible_desde' => $disponibleDesde,
                 ];
             }
+
+            $horasParaHabilitar = max(1, (int) ceil($ahora->diffInMinutes($disponibleDesde) / 60));
+            $diasParaHabilitar = $horasParaHabilitar < 24
+                ? 0
+                : max(1, (int) ceil($horasParaHabilitar / 24));
+            $contadorTexto = $diasParaHabilitar === 0
+                ? ($horasParaHabilitar === 1 ? 'Falta 1 hora' : "Faltan {$horasParaHabilitar} horas")
+                : ($diasParaHabilitar === 1 ? 'Falta 1 día' : "Faltan {$diasParaHabilitar} días");
 
             return [
                 'incluye_vuelo' => true,
@@ -566,12 +620,20 @@ class Reserva extends Model
                 'ya_realizado' => false,
                 'modo_demo' => false,
                 'motivo' => 'fuera_de_periodo',
-                'etiqueta' => 'Disponible '.$disponibleDesde->format('d/m/Y H:i'),
-                'mensaje' => "El check-in se habilita {$ventanaHoras} horas antes del vuelo: a partir del {$disponibleDesde->format('d/m/Y H:i')}.",
+                'etiqueta' => $contadorTexto,
+                'contador_texto' => $contadorTexto,
+                'dias_para_vuelo' => $diasParaVuelo,
+                'dias_para_habilitar' => $diasParaHabilitar,
+                'horas_para_habilitar' => $horasParaHabilitar,
+                'mensaje' => "Tu viaje sale en {$diasParaVuelo} día(s) ({$fechaSalida->format('d/m/Y')}). El check-in se habilita {$ventanaHoras} horas antes ({$disponibleDesde->format('d/m/Y H:i')}). {$contadorTexto} para habilitarse.",
                 'fecha_salida' => $fechaSalida,
                 'disponible_desde' => $disponibleDesde,
             ];
         }
+
+        $contadorDisponible = $fechaSalida->isToday()
+            ? 'Disponible ahora · Sale hoy'
+            : ($fechaSalida->isTomorrow() ? 'Disponible ahora · Sale mañana' : 'Disponible ahora');
 
         return [
             'incluye_vuelo' => true,
@@ -580,7 +642,11 @@ class Reserva extends Model
             'modo_demo' => false,
             'motivo' => 'elegible',
             'etiqueta' => 'Check-in disponible',
-            'mensaje' => 'Tu vuelo está dentro del periodo habilitado para realizar el check-in.',
+            'contador_texto' => $contadorDisponible,
+            'dias_para_vuelo' => $diasParaVuelo,
+            'dias_para_habilitar' => 0,
+            'horas_para_habilitar' => 0,
+            'mensaje' => 'Tu vuelo está dentro del periodo habilitado (48h antes) para elegir tus asientos y confirmar el check-in.',
             'fecha_salida' => $fechaSalida,
             'disponible_desde' => $disponibleDesde,
         ];

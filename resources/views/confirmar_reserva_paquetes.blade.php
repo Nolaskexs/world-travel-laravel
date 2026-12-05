@@ -51,8 +51,6 @@
                     <x-slot:hidden>
                         <input type="hidden" name="paquete_id" id="inputPaqueteId" value="{{ $paqueteSeleccionado->id }}">
                         <input type="hidden" name="validar_acompanantes" value="1">
-                        <input type="hidden" name="asientos" id="inputAsientos" value="{{ old('asientos', $asientos ?? '') }}">
-                        <input type="hidden" name="con_tarifa_asientos" value="{{ old('con_tarifa_asientos', $conTarifaAsientos ? '1' : '0') }}">
                     </x-slot:hidden>
 
                     <x-slot:extra>
@@ -175,37 +173,20 @@
                     </div>
 
                     @if ($paqueteSeleccionado->incluye_vuelo)
-                        @if (! empty($asientos))
-                            <div class="checkout-fila" style="background: #eff6ff; border: 1px solid #bfdbfe; padding: 9px 12px; border-radius: 8px; margin: 8px 0;">
-                                <span style="color: #1e40af; font-weight: 600;">Asientos seleccionados</span>
-                                <strong style="color: #1d4ed8; font-size: 14px;">{{ $asientos }}</strong>
-                            </div>
-                        @else
-                            <div style="margin: 8px 0; text-align: right;">
-                                <a id="linkAsientosPaquete"
-                                   href="{{ route('asientos.index', ['paquete_id' => $paqueteSeleccionado->id, 'adultos' => $paxInicial, 'fecha_viaje' => old('fecha_viaje', $fechaViaje)]) }}"
-                                   class="checkout-enlace">
-                                    Seleccionar asientos en el mapa &rarr;
-                                </a>
-                            </div>
-                        @endif
-                    @endif
-
-                    @if ($cargoAsientos > 0)
                         <div class="checkout-fila">
-                            <span>Suplemento de asientos (XL / Business)</span>
-                            <strong>US$ {{ number_format($cargoAsientos, 2) }}</strong>
+                            <span>Asientos de vuelo</span>
+                            <strong>Se eligen en el Check-in (48h antes)</strong>
                         </div>
                     @endif
 
                     <div class="checkout-fila">
                         <span>Subtotal</span>
-                        <strong id="displaySubtotal">US$ {{ number_format($precioUnitario * $paxInicial + $cargoAsientos, 2) }}</strong>
+                        <strong id="displaySubtotal">US$ {{ number_format($precioUnitario * $paxInicial, 2) }}</strong>
                     </div>
 
                     <div class="checkout-total">
                         <span>Total estimado</span>
-                        <strong id="displayTotal">US$ {{ number_format($precioUnitario * $paxInicial + $cargoAsientos, 2) }}</strong>
+                        <strong id="displayTotal">US$ {{ number_format($precioUnitario * $paxInicial, 2) }}</strong>
                     </div>
 
                     <p class="checkout-aclaracion">
@@ -220,19 +201,15 @@
     <script>
         document.addEventListener('DOMContentLoaded', () => {
             const selectNumPasajeros = document.getElementById('numPasajeros');
-            const inputFechaViaje = document.getElementById('fechaViaje');
             const displayPasajeros = document.getElementById('displayPasajeros');
             const displaySubtotal = document.getElementById('displaySubtotal');
             const displayTotal = document.getElementById('displayTotal');
-            const linkAsientos = document.getElementById('linkAsientosPaquete');
             const contenedorAcompanantes = document.getElementById('contenedorAcompanantes');
             const badgeAcompanantes = document.getElementById('badgeAcompanantes');
             const notaSoloTitular = document.getElementById('notaSoloTitular');
             const formViajero = document.getElementById('formViajero');
 
             const precioUnitario = {{ (float) $precioUnitario }};
-            const cargoAsientos = {{ (float) $cargoAsientos }};
-            const paqueteId = {{ (int) $paqueteSeleccionado->id }};
             const valoresIniciales = @json(array_values($acompanantesOld));
 
             const formatMoney = (val) => 'US$ ' + Number(val).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -354,33 +331,16 @@
 
             function recalcular(usarIniciales = false) {
                 const pax = Math.min(10, Math.max(1, parseInt(selectNumPasajeros?.value || '1', 10) || 1));
-                const total = Math.round(((precioUnitario * pax) + cargoAsientos) * 100) / 100;
+                const total = Math.round((precioUnitario * pax) * 100) / 100;
 
                 if (displayPasajeros) displayPasajeros.textContent = String(pax);
                 if (displaySubtotal) displaySubtotal.textContent = formatMoney(total);
                 if (displayTotal) displayTotal.textContent = formatMoney(total);
 
-                if (linkAsientos) {
-                    const url = new URL(linkAsientos.href, window.location.origin);
-                    url.searchParams.set('paquete_id', String(paqueteId));
-                    url.searchParams.set('adultos', String(pax));
-                    if (inputFechaViaje?.value) {
-                        url.searchParams.set('fecha_viaje', inputFechaViaje.value);
-                    }
-                    linkAsientos.href = url.pathname + url.search;
-                }
-
                 renderAcompanantes(pax, usarIniciales);
             }
 
             selectNumPasajeros?.addEventListener('change', () => recalcular(false));
-            inputFechaViaje?.addEventListener('change', () => {
-                if (linkAsientos && inputFechaViaje.value) {
-                    const url = new URL(linkAsientos.href, window.location.origin);
-                    url.searchParams.set('fecha_viaje', inputFechaViaje.value);
-                    linkAsientos.href = url.pathname + url.search;
-                }
-            });
 
             formViajero?.addEventListener('submit', (e) => {
                 if (! formViajero.checkValidity()) {

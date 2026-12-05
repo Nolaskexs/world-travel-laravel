@@ -68,14 +68,14 @@
     </svg>
 
     <div style="max-width: 1500px; margin: 0 auto 1rem; display: flex; align-items: center; justify-content: space-between;">
-        <a href="{{ url()->previous() ?? route('inicio') }}" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #1e293b; text-decoration: none;">
-            &larr; Volver
+        <a href="{{ !empty($reserva) ? route('checkin.show', $reserva->id) : route('dashboard') }}" style="display: inline-flex; align-items: center; gap: 6px; font-weight: 600; color: #1e293b; text-decoration: none;">
+            &larr; {{ !empty($reserva) ? 'Volver al Check-in' : 'Volver' }}
         </a>
         <div style="font-size: 0.85rem; color: #64748b; font-weight: 600;">
             @if (!empty($reserva))
                 <span style="background: #dcfce7; color: #166534; padding: 4px 10px; border-radius: 999px;">Check-in activo · Reserva #{{ $reserva->id }}</span>
             @else
-                <span>Paso 2 de 3 · Configuración de vuelo</span>
+                <span>Check-in y selección de asientos</span>
             @endif
         </div>
     </div>
@@ -122,8 +122,8 @@
             <section class="card legend" aria-label="Leyenda de asientos">
                 <ul>
                     <li><span class="seat seat--std seat--static"></span>Disponible</li>
-                    <li><span class="seat seat--xl seat--static"><span class="seat__tag">XL</span></span>Asiento XL (+{{ $moneda }} {{ $tarifas['xl'] }})</li>
-                    <li><span class="seat seat--biz seat--static"></span>Premium Business (+{{ $moneda }} {{ $tarifas['biz'] }})</li>
+                    <li><span class="seat seat--xl seat--static"><span class="seat__tag">XL</span></span>Asiento XL ({{ $tarifas['xl'] > 0 ? '+'.$moneda.' '.$tarifas['xl'] : 'Incluido en Check-in' }})</li>
+                    <li><span class="seat seat--biz seat--static"></span>Premium Business ({{ $tarifas['biz'] > 0 ? '+'.$moneda.' '.$tarifas['biz'] : 'Incluido en Check-in' }})</li>
                     <li><span class="seat seat--std seat--static is-selected"></span>Seleccionado</li>
                     <li><span class="seat seat--std seat--static" data-legend-taken><span class="seat__x"><svg class="i"><use href="#i-x"/></svg></span></span>Asiento no disponible</li>
                 </ul>
@@ -235,13 +235,8 @@
                 <p class="summary__hint muted" data-missing></p>
                 <div class="summary__actions">
                     <button class="btn-seat btn-seat--primary" type="submit" data-continue disabled>
-                        {{ !empty($reserva) ? 'Confirmar Check-in y Asientos' : 'Continuar a confirmación' }}
+                        {{ !empty($reserva) ? 'Guardar asientos y continuar Check-in' : 'Confirmar asientos' }}
                     </button>
-                    @if (empty($reserva))
-                        <button class="btn-seat btn-seat--ghost" type="submit" name="omitir" value="1" formnovalidate>
-                            Omitir y elegir asientos después &rarr;
-                        </button>
-                    @endif
                 </div>
             </div>
         </aside>

@@ -117,20 +117,10 @@
                     </div>
 
                     @if ($paquete->incluye_vuelo)
-                        @if (!empty($asientos))
-                            <div class="checkout-fila" style="background: #eff6ff; border: 1px solid #bfdbfe; padding: 9px 12px; border-radius: 8px; margin: 8px 0;">
-                                <span style="color: #1e40af; font-weight: 600;">Asientos asignados</span>
-                                <strong style="color: #1d4ed8; font-size: 14px;">{{ $asientos }}</strong>
-                            </div>
-                        @else
-                            <div style="margin: 8px 0; text-align: right;">
-                                <a id="btnElegirAsientosOferta"
-                                   href="{{ route('asientos.index', ['oferta_id' => $oferta->id, 'adultos' => $numPasajeros, 'fecha_viaje' => $fechaViaje]) }}"
-                                   class="checkout-enlace">
-                                    Seleccionar asientos en el mapa &rarr;
-                                </a>
-                            </div>
-                        @endif
+                        <div class="checkout-fila">
+                            <span>Asientos de vuelo</span>
+                            <strong>Se eligen en el Check-in (48h antes)</strong>
+                        </div>
                     @endif
 
                     <div class="checkout-fila">

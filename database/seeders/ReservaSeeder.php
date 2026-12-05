@@ -32,7 +32,7 @@ class ReservaSeeder extends Seeder
         $paqueteCusco = Paquete::where('destino', 'Cusco')->first() ?? Paquete::first();
         $ofertaBali = Oferta::with('paquete')->whereHas('paquete', fn ($q) => $q->where('destino', 'Bali'))->first() ?? Oferta::first();
 
-        // 1. Categoría VUELOS (con 3 pasajeros y asientos 10A, 10B, 10C)
+        // 1. Categoría VUELOS (para mañana: Check-in habilitado para elegir asientos)
         $vueloCodigo = $vuelo?->codigo_vuelo ?? 'WT-8183';
         $vueloOrigen = $vuelo?->origen?->nombre ?? 'Lima';
         $vueloDestino = $vuelo?->destino?->nombre ?? 'Buenos Aires';
@@ -45,18 +45,17 @@ class ReservaSeeder extends Seeder
                 'paquete_id' => null,
                 'alojamiento_id' => null,
                 'oferta_id' => null,
-                'fecha_viaje' => now()->addDays(14)->toDateString(),
+                'fecha_viaje' => now()->addDay()->toDateString(),
                 'moneda' => 'USD',
                 'cotizacion' => 250.00,
                 'num_pasajeros' => 3,
                 'total' => 750.00,
-                'asientos' => '10A, 10B, 10C',
+                'asientos' => null,
                 'detalle_servicio' => "{$vueloCodigo} · {$vueloOrigen} → {$vueloDestino}",
                 'detalle_snapshot' => [
                     'codigo_vuelo' => $vueloCodigo,
                     'origen' => $vueloOrigen,
                     'destino' => $vueloDestino,
-                    'asientos' => '10A, 10B, 10C',
                 ],
                 'estado' => 'confirmada',
             ]
@@ -64,15 +63,15 @@ class ReservaSeeder extends Seeder
 
         ReservaPasajero::updateOrCreate(
             ['reserva_id' => $r1->id, 'nombre' => $cliente->name],
-            ['documento' => '72349182', 'asiento' => '10A']
+            ['documento' => '72349182', 'asiento' => null]
         );
         ReservaPasajero::updateOrCreate(
             ['reserva_id' => $r1->id, 'nombre' => 'Pasajero acompañante 2 ('.$cliente->name.')'],
-            ['documento' => '48192834', 'asiento' => '10B']
+            ['documento' => '48192834', 'asiento' => null]
         );
         ReservaPasajero::updateOrCreate(
             ['reserva_id' => $r1->id, 'nombre' => 'Pasajero acompañante 3 ('.$cliente->name.')'],
-            ['documento' => '49102938', 'asiento' => '10C']
+            ['documento' => '49102938', 'asiento' => null]
         );
 
         // 2. Categoría ALOJAMIENTOS (Hotel con 2 huéspedes y fechas reales)
