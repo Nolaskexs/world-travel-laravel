@@ -9,6 +9,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
 use Illuminate\View\View;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
 
 class DestinoController extends Controller
 {
@@ -151,42 +153,56 @@ class DestinoController extends Controller
      * Eliminar un destino turístico.
      * Respeta la integridad referencial (Regla 4.3 de Tecsup).
      */
+    
     public function destroy(Request $request, Destino $destino): RedirectResponse
     {
-        // Verificar si existen paquetes asociados al nombre o ID de este destino
-        $paquetesQuery = Paquete::where('destino', $destino->nombre)
-            ->orWhere('destino_id', $destino->id);
-        $paquetesAsociados = $paquetesQuery->count();
+        // 1. Verificar paquetes asociados.
+        $tienePaquetes = Paquete::where('destino', $destino->nombre)
+            ->orWhere('destino_id', $destino->id)
+            ->exists();
 
-        if ($paquetesAsociados > 0) {
-            // Si el administrador solicita forzar la desvinculación
-            if ($request->boolean('forzar')) {
-                Paquete::where('destino', $destino->nombre)
-                    ->orWhere('destino_id', $destino->id)
-                    ->update([
-                        'destino_id' => null,
-                        'destino' => 'Destino por definir',
-                    ]);
-
-                $destino->delete();
-
-                return redirect()
-                    ->route('admin.destinos.index')
-                    ->with('success', "Destino '{$destino->nombre}' eliminado. Se desvincularon {$paquetesAsociados} paquetes turísticos para proteger la integridad de los datos.");
-            }
-
+        if ($tienePaquetes) {
             return redirect()
                 ->route('admin.destinos.index')
-                ->with(
-                    'error',
-                    "No se puede eliminar {$destino->nombre} porque tiene {$paquetesAsociados} paquete(s) turístico(s) asociado(s). Esto protege la integridad referencial de la BD. Para eliminarlo, puedes desvincular primero los paquetes o probar eliminando un destino sin paquetes como Bali o Bangkok."
-                );
+                ->with('error', 'No se puede eliminar este destino porque tiene paquetes turísticos asociados.');
         }
 
-        $destino->delete();
+        // 2. Verificar vuelos asociados como origen o destino.
+        $tieneVuelos = DB::table('vuelos')
+            ->where('origen_id', $destino->id)
+            ->orWhere('destino_id', $destino->id)
+            ->exists();
+
+        if ($tieneVuelos) {
+            return redirect()
+                ->route('admin.destinos.index')
+                ->with('error', 'No se puede eliminar este destino porque tiene vuelos asociados.');
+        }
+
+        // 3. Verificar escalas de vuelos asociadas.
+        $tieneEscalas = DB::table('vuelo_escalas')
+            ->where('origen_destino_id', $destino->id)
+            ->orWhere('llegada_destino_id', $destino->id)
+            ->exists();
+
+        if ($tieneEscalas) {
+            return redirect()
+                ->route('admin.destinos.index')
+                ->with('error', 'No se puede eliminar este destino porque forma parte de una escala de vuelo.');
+        }
+
+        // 4. Eliminar únicamente si no tiene dependencias.
+        try {
+            $destino->delete();
+        } catch (QueryException $e) {
+            return redirect()
+                ->route('admin.destinos.index')
+                ->with('error', 'No se puede eliminar este destino debido a una restricción de la base de datos.');
+        }
 
         return redirect()
             ->route('admin.destinos.index')
             ->with('success', 'Destino eliminado correctamente.');
     }
+
 }

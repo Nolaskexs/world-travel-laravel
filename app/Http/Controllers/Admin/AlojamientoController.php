@@ -9,6 +9,8 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
 use Illuminate\View\View;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
 
 class AlojamientoController extends Controller
 {
@@ -238,20 +240,37 @@ class AlojamientoController extends Controller
             ->route('admin.alojamientos.index')
             ->with('success', "Alojamiento \"{$alojamiento->nombre}\" actualizado correctamente en MySQL.");
     }
-
-    /**
-     * Eliminar un alojamiento de la base de datos.
-     */
+    
     public function destroy(string|int $id): RedirectResponse
     {
         $alojamiento = is_numeric($id)
             ? Alojamiento::findOrFail((int) $id)
             : Alojamiento::where('codigo', $id)->firstOrFail();
+
+        // Verificar si el alojamiento tiene reservas asociadas.
+        $tieneReservas = DB::table('reservas')
+            ->where('alojamiento_id', $alojamiento->id)
+            ->exists();
+
+        if ($tieneReservas) {
+            return redirect()
+                ->route('admin.alojamientos.index')
+                ->with('error', 'No se puede eliminar este alojamiento porque tiene reservas asociadas.');
+        }
+
         $nombre = $alojamiento->nombre;
-        $alojamiento->delete();
+
+        try {
+            $alojamiento->delete();
+        } catch (QueryException $e) {
+            return redirect()
+                ->route('admin.alojamientos.index')
+                ->with('error', 'No se puede eliminar el alojamiento debido a una restricción de la base de datos.');
+        }
 
         return redirect()
             ->route('admin.alojamientos.index')
             ->with('success', "Alojamiento \"{$nombre}\" eliminado satisfactoriamente.");
     }
+
 }
